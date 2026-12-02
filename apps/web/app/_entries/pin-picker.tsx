@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { addAttribution } from "@/lib/map/attribution";
 import { loadMapFile } from "@/lib/map/map-file";
 import { registerProtocol } from "@/lib/map/protocol";
-import { basemapStyle, drawMapImage, MUMBAI_CENTER } from "@/lib/map/style";
+import { basemapStyle, drawMapImage } from "@/lib/map/style";
+import { cityOf, useCity } from "@/lib/map/city";
 import type { LngLat } from "@/lib/places/types";
 import styles from "./entries.module.css";
 import { mapLoadMessage } from "@/lib/errors";
@@ -22,12 +23,20 @@ interface Props {
 }
 
 /**
- * Drop a pin by moving the map under a fixed pin. Reads the Mumbai map file on the device,
+ * Drop a pin by moving the map under a fixed pin. Reads the city's map file on the device (the
+ * pin's city, or the one this device shows),
  * so where the person looks is never sent anywhere.
  */
 export function PinPicker({ value, onChange, still = false }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
+  const shown = useCity();
+  const [city, setMapCity] = useState(() => (value && cityOf(value)) || shown);
+  // A link or pin in another city brings that city's map.
+  const valueCity = value ? cityOf(value) : undefined;
+  useEffect(() => {
+    if (valueCity && valueCity.id !== city.id) setMapCity(valueCity);
+  }, [valueCity, city]);
   const [state, setState] = useState<LoadState>({ kind: "loading", loaded: 0, total: undefined });
   const [locating, setLocating] = useState(false);
   const latest = useRef({ value, onChange });
@@ -37,15 +46,16 @@ export function PinPicker({ value, onChange, still = false }: Props) {
     const abort = new AbortController();
     let map: MapLibre | undefined;
 
-    loadMapFile((loaded, total) => setState({ kind: "loading", loaded, total }), abort.signal)
+    setState({ kind: "loading", loaded: 0, total: undefined });
+    loadMapFile(city, (loaded, total) => setState({ kind: "loading", loaded, total }), abort.signal)
       .then((file) => {
         if (abort.signal.aborted || !container.current) return;
         registerProtocol(file);
         const start = latest.current.value;
         map = new MapLibre({
           container: container.current,
-          style: basemapStyle(location.origin),
-          center: start ? [start.lng, start.lat] : MUMBAI_CENTER,
+          style: basemapStyle(location.origin, city),
+          center: start ? [start.lng, start.lat] : [...city.center],
           zoom: start ? 16 : 11,
           minZoom: 9,
           maxZoom: 19,
@@ -76,7 +86,7 @@ export function PinPicker({ value, onChange, still = false }: Props) {
       map?.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [city]);
 
   // Follow a location set from outside (a pasted link, or "Here").
   useEffect(() => {
@@ -125,7 +135,7 @@ export function PinPicker({ value, onChange, still = false }: Props) {
       )}
       {state.kind === "loading" && (
         <div className={styles.pickeroverlay} role="status">
-          <span>Saving the Mumbai map to this device…</span>
+          <span>Saving the {city.name} map to this device…</span>
           {state.total !== undefined && <progress value={state.loaded} max={state.total} />}
         </div>
       )}

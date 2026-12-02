@@ -70,6 +70,20 @@ export {
   type AccountBoxKeys,
 } from "./recovery";
 export {
+  CITIES,
+  CITY_IDS,
+  DEFAULT_CITY,
+  isCityId,
+  cityAt,
+  onAnyMap,
+  citiesBoxText,
+  ALL_CITIES_BOUNDS,
+  cityNamesText,
+  type CityId,
+  type City,
+  type Bounds,
+} from "./cities";
+export {
   RESOLVER_RESULT_VERSION,
   RESOLVER_CATEGORIES,
   FOOD_CATEGORIES,

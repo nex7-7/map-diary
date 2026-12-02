@@ -1,6 +1,7 @@
 import { getSodium } from "./sodium";
 import { CryptoError } from "./errors";
 import { fromUtf8, utf8 } from "./encoding";
+import { CITIES, onAnyMap } from "./cities";
 
 /**
  * The anonymous resolver queue's wire format, shared by devices, the Worker and the
@@ -93,8 +94,8 @@ export function dishLabel(section: string, chicken: boolean): string {
   return /\bveg/i.test(s) ? s : `Veg ${lower}`;
 }
 
-/** [west, south, east, north]: the same box the map is limited to. */
-export const MUMBAI_BOUNDS = [72.75, 18.85, 73.15, 19.35] as const;
+/** [west, south, east, north]: the Mumbai map's box. Every city's box is in `CITIES`. */
+export const MUMBAI_BOUNDS = CITIES.mumbai.bounds;
 
 export const MAX_CANDIDATES = 5;
 /**
@@ -168,18 +169,9 @@ function text(v: unknown, max: number): string | undefined | null {
   return t.length <= max ? t : null;
 }
 
+/** On one of the diary's city maps (Mumbai, Bangalore). The problem codes keep their old names. */
 function insideMumbai(lat: unknown, lng: unknown): boolean {
-  const [west, south, east, north] = MUMBAI_BOUNDS;
-  return (
-    typeof lat === "number" &&
-    typeof lng === "number" &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lng >= west &&
-    lng <= east &&
-    lat >= south &&
-    lat <= north
-  );
+  return onAnyMap(lat, lng);
 }
 
 function onEarth(lat: unknown, lng: unknown): boolean {
@@ -193,7 +185,7 @@ function onEarth(lat: unknown, lng: unknown): boolean {
   );
 }
 
-/** `outside` checks for a place beyond Mumbai instead (the one-time import of the owner's old list). */
+/** `outside` checks for a place beyond every city map instead (the one-time import of the owner's old list). */
 function parseCandidate(c: unknown, outside = false, strict = false): ResolvedPlace | ResolutionProblem {
   if (!isObj(c)) return "bad_shape";
   const name = text(c.name, 200);
@@ -281,7 +273,7 @@ function parseDish(d: unknown, category: (typeof FOOD_CATEGORIES)[number], stric
 
 /**
  * Checks a resolver's answer: one to five candidates, each with a name, a known
- * category, coordinates inside Mumbai and, for food and drink only, a signature dish
+ * category, coordinates inside one of the city maps (Mumbai, Bangalore) and, for food and drink only, a signature dish
  * with a whole-rupee price, plus an optional chain whose outlets pass the same checks.
  * Text is trimmed and coordinates rounded to six decimals.
  */
@@ -305,7 +297,7 @@ export function parseResolution(value: unknown, strict = false): ParsedResolutio
 }
 
 /**
- * Checks one place outside Mumbai, like a candidate but with coordinates anywhere else. Only
+ * Checks one place outside every city map, like a candidate but with coordinates anywhere else. Only
  * the Claude assistant's one-time import uses it, and such a place never enters the catalogue.
  */
 export function parseOutsidePlace(value: unknown): ResolvedPlace | ResolutionProblem {

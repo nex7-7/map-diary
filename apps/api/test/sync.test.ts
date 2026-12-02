@@ -391,4 +391,11 @@ describe("tiles", () => {
     const other = await exports.default.fetch(new Request("https://map.snehilsinha.com/api/tiles/other.pmtiles"));
     expect(other.status).toBe(404);
   });
+
+  it("serves the Bangalore map file too", async () => {
+    await env.TILES.put("bangalore.pmtiles", data.slice(0, 10));
+    const res = await exports.default.fetch(new Request("https://map.snehilsinha.com/api/tiles/bangalore.pmtiles"));
+    expect(res.status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(data.slice(0, 10));
+  });
 });

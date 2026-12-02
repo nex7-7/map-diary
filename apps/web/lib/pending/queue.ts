@@ -1,16 +1,20 @@
 import {
+  CITIES,
+  DEFAULT_CITY,
   CryptoError,
   fromBase64,
   generateReplyKeys,
   openResolverResult,
   ready,
   toBase64,
+  type CityId,
   type JsonValue,
   type ResolvedChain,
   type ResolvedPlace,
   type ResolverResult,
 } from "@map-diary/crypto";
 import { ApiError, NetworkError, type Api } from "@map-diary/sync";
+import { currentCityId } from "../map/city";
 import { EntryError, addOpinions, addPlace, findCataloguePlace, findLocalPlace, updateFacts, type DiaryWriter } from "../entries/actions";
 import { addOutlet } from "../entries/outlet";
 import { parseLink } from "../entries/parse-input";
@@ -87,9 +91,11 @@ export class PendingQueue {
   }
 
   /** Saves a place to find later and sends its job. Returns the saved item. */
-  async add(query: string, draft: PendingDraft): Promise<PendingItem> {
+  async add(query: string, given: PendingDraft): Promise<PendingItem> {
     const q = query.trim().slice(0, MAX_QUERY_LENGTH);
     if (!q) throw new EntryError("Type a link or a name to look up.");
+    const city = given.city ?? currentCityId();
+    const draft: PendingDraft = city === DEFAULT_CITY ? given : { ...given, city };
     const at = this.now();
     const item = await this.store.create({ query: q, draft, createdAt: at, updatedAt: at, state: { kind: "unsent" } });
     this.emit();
@@ -529,8 +535,19 @@ export function knownForItem(items: readonly StoredItem[], item: PendingItem, ac
 export function lookupQuery(item: Pick<PendingItem, "query" | "draft">): string {
   const query = item.query.trim();
   const name = item.draft.label.trim();
-  if (!isLink(query) || pointsAtOnePlace(query) || !name || isLink(name) || query.includes(name)) return query;
-  return `${name} ${query}`.slice(0, MAX_QUERY_LENGTH);
+  const asked = !isLink(query) || pointsAtOnePlace(query) || !name || isLink(name) || query.includes(name) ? query : `${name} ${query}`;
+  return inCity(asked, item.draft.city).slice(0, MAX_QUERY_LENGTH);
+}
+
+/**
+ * A name (or a Zomato share link, which only gives a name) added while the device shows another
+ * city than Mumbai says so, as "Toit (in Bangalore)": the resolver looks names up in Mumbai
+ * otherwise. A bare link stays as it is: the Worker only reads links sent alone.
+ */
+function inCity(query: string, city: CityId | undefined): string {
+  if (!city || city === DEFAULT_CITY || isLink(query)) return query;
+  const name = CITIES[city].name;
+  return new RegExp(`\\b${name}\\b`, "i").test(query) ? query : `${query} (in ${name})`;
 }
 
 /** Whether text is a link rather than a name. */

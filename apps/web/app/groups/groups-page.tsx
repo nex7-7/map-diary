@@ -110,7 +110,7 @@ function GroupCard({
     }
   }
 
-  const whatsapp = invite ? `https://wa.me/?text=${encodeURIComponent(`Join "${group.name}" on our Mumbai map: ${invite.link}`)}` : null;
+  const whatsapp = invite ? `https://wa.me/?text=${encodeURIComponent(`Join "${group.name}" on our map: ${invite.link}`)}` : null;
 
   return (
     <section className={s.card}>

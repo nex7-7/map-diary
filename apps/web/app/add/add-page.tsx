@@ -1,5 +1,6 @@
 "use client";
 
+import { useCity } from "@/lib/map/city";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AddForm, type AddInitial } from "@/app/_entries/add-form";
@@ -132,6 +133,7 @@ const SPLATS = [
 
 /** "Saved": the place pressed into the diary as a seal, Visited in red, Want to in graphite. */
 function Saved({ name, status, onAgain, href }: { name: string; status: Status; onAgain: () => void; href: string }) {
+  const city = useCity();
   const ink = status === "visited" ? "var(--seal)" : "var(--graphite)";
   const now = new Date();
   return (
@@ -148,7 +150,7 @@ function Saved({ name, status, onAgain, href }: { name: string; status: Status; 
         <div className={`seal slam ${a.bigseal} [--r:-9deg]`} style={{ color: ink }}>
           <span className="text-[11px] tracking-[0.22em]">{status === "visited" ? "Visited" : "Want to"}</span>
           <span className="text-[34px]">{sealDate(now.toISOString())}</span>
-          <span className="mb-1 text-[10px] tracking-[0.2em]">Mumbai · {now.getFullYear()}</span>
+          <span className="mb-1 text-[10px] tracking-[0.2em]">{city.name} · {now.getFullYear()}</span>
         </div>
       </div>
       <div className="flip-wrap flex flex-col gap-2">

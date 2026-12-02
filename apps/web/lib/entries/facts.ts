@@ -1,4 +1,4 @@
-import { MUMBAI_BOUNDS, type JsonValue } from "@map-diary/crypto";
+import { cityNamesText, onAnyMap, type JsonValue } from "@map-diary/crypto";
 import { readPayload, type PlacePayload } from "../places/payloads";
 import { normaliseChainName } from "../places/chains";
 import type { Category, LngLat, PlaceChain, SignatureDish } from "../places/types";
@@ -24,7 +24,7 @@ export interface FactsForm {
   chain?: PlaceChain;
   /** The chain's name as typed; empty takes the place out of its chain. */
   chainName?: string;
-  /** The place's saved location, which may stay as it is even outside Mumbai (the one-time import). */
+  /** The place's saved location, which may stay as it is even outside every city map (the one-time import). */
   savedLocation?: LngLat;
   /** The saved wallet bleeder, whose dish list is kept while its name and price stay as they are. */
   savedDish?: SignatureDish;
@@ -41,7 +41,7 @@ export function buildFacts(form: FactsForm, chainFor?: (name: string) => PlaceCh
   if (!name) return { ok: false, message: "Give the place a name" };
   if (!form.location) return { ok: false, message: "Put the place on the map" };
   const kept = form.savedLocation?.lat === form.location.lat && form.savedLocation.lng === form.location.lng;
-  if (!kept && !inMumbai(form.location)) return { ok: false, message: "That's outside Mumbai. The diary only covers Mumbai for now." };
+  if (!kept && !onMap(form.location)) return { ok: false, message: OUTSIDE_MESSAGE };
 
   const facts: PlacePayload = {
     name: name.slice(0, 120),
@@ -112,8 +112,10 @@ export function customCategory(label: string): Category | null {
   return slug ? `custom:${slug}` : null;
 }
 
+/** "That's outside Mumbai and Bangalore. …" */
+export const OUTSIDE_MESSAGE = `That's outside ${cityNamesText("and")}. The diary only covers ${cityNamesText("and")} for now.`;
+
 /** The same bounds the resolver and the Claude tools check: a place outside them never enters the catalogue. */
-function inMumbai({ lng, lat }: LngLat): boolean {
-  const [west, south, east, north] = MUMBAI_BOUNDS;
-  return lng >= west && lng <= east && lat >= south && lat <= north;
+function onMap({ lng, lat }: LngLat): boolean {
+  return onAnyMap(lat, lng);
 }

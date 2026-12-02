@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapLibre, type GeoJSONSource } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import { addAttribution } from "@/lib/map/attribution";
+import { cityOf } from "@/lib/map/city";
 import { loadMapFile } from "@/lib/map/map-file";
 import { registerProtocol } from "@/lib/map/protocol";
 import { basemapStyle, drawMapImage, PINS_SOURCE, pinsCollection, type PinKind } from "@/lib/map/style";
@@ -51,13 +52,16 @@ export function PlaceMap({
     };
 
     // The same on-device copy the main map reads (downloaded once, if it isn't saved yet).
-    loadMapFile(() => {}, abort.signal)
+    // The map of the place's own city; a place in no city has no map.
+    const city = cityOf(at);
+    if (!city) return () => abort.abort();
+    loadMapFile(city, () => {}, abort.signal)
       .then((file) => {
         if (abort.signal.aborted || !container.current) return;
         registerProtocol(file);
         map = new MapLibre({
           container: container.current,
-          style: basemapStyle(location.origin),
+          style: basemapStyle(location.origin, city),
           center,
           zoom: 15,
           interactive: false,

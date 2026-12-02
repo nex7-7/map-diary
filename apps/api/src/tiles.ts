@@ -1,8 +1,9 @@
 import { Hono } from "hono";
+import { CITIES } from "@map-diary/crypto";
 import { fail } from "./http";
 
-/** Map files served from R2. Only the Mumbai file exists for now. */
-const TILE_FILES = new Set(["mumbai.pmtiles"]);
+/** Map files served from R2: one per city (mumbai.pmtiles, bangalore.pmtiles). */
+const TILE_FILES = new Set(Object.values(CITIES).map((c) => c.mapFile));
 
 export const tiles = new Hono<{ Bindings: Env }>();
 

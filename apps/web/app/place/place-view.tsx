@@ -1,5 +1,6 @@
 "use client";
 
+import { cityNamesText } from "@map-diary/crypto";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type CSSProperties } from "react";
@@ -268,7 +269,7 @@ export function PlaceView({ diary, placeId: asked }: { diary: Diary; placeId: st
           ) : (
             <div className={`${p.map} ${p.offMap}`}>
               <Icon name="mapFold" size="l" />
-              <span>Outside Mumbai, so not on the map</span>
+              <span>Outside {cityNamesText("and")}, so not on the map</span>
             </div>
           )}
           <Link href="/?view=list" className={p.backFab} aria-label="Back to your places">
@@ -750,7 +751,7 @@ function addressRest(address: string | undefined, label: string): string | undef
   const parts = (address ?? "")
     .split(",")
     .map((x) => x.replace(/\b\d{3}\s?\d{3}\b/g, "").trim())
-    .filter((x) => x && x.toLowerCase() !== label.toLowerCase() && !/^(mumbai|bombay|maharashtra|india)$/i.test(x));
+    .filter((x) => x && x.toLowerCase() !== label.toLowerCase() && !/^(mumbai|bombay|maharashtra|bangalore|bengaluru|karnataka|india)$/i.test(x));
   return parts.length > 0 ? parts.join(", ") : undefined;
 }
 

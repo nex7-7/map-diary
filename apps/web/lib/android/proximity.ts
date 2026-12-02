@@ -1,4 +1,4 @@
-import { MUMBAI_BOUNDS } from "@map-diary/crypto";
+import { onAnyMap } from "@map-diary/crypto";
 import { EMPTY_FILTERS, filterPlaces } from "../places/filter";
 import type { DiarySnapshot, LngLat } from "../places/types";
 
@@ -62,14 +62,14 @@ export function clampSettings(s: AlertSettings): AlertSettings {
   };
 }
 
-function inMumbai({ lng, lat }: LngLat): boolean {
-  const [west, south, east, north] = MUMBAI_BOUNDS;
-  return lng >= west && lng <= east && lat >= south && lat <= north;
+/** On one of the city maps (Mumbai, Bangalore). */
+function onMap({ lng, lat }: LngLat): boolean {
+  return onAnyMap(lat, lng);
 }
 
 /**
  * Every outlet of every place on my own list as Want to. A chain alerts at each of its
- * outlets under its own name. Places outside Mumbai have no pin, so they never alert.
+ * outlets under its own name. Places outside every city map have no pin, so they never alert.
  */
 export function alertPlaces(snapshot: DiarySnapshot, meId: string): AlertPlace[] {
   const out: AlertPlace[] = [];
@@ -78,7 +78,7 @@ export function alertPlaces(snapshot: DiarySnapshot, meId: string): AlertPlace[]
     if (!listed.mine || listed.status !== "want") continue;
     const { place } = listed;
     for (const outlet of place.outlets ?? [place]) {
-      if (seen.has(outlet.id) || !inMumbai(outlet.location)) continue;
+      if (seen.has(outlet.id) || !onMap(outlet.location)) continue;
       seen.add(outlet.id);
       out.push({ id: outlet.id, name: place.name, lat: outlet.location.lat, lng: outlet.location.lng });
     }

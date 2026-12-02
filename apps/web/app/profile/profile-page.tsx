@@ -1,5 +1,6 @@
 "use client";
 
+import { useCity } from "@/lib/map/city";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useItems } from "@/app/_entries/use-items";
@@ -32,6 +33,7 @@ export function ProfilePage() {
 const STAMP_TILTS = ["-8deg", "6deg", "-3deg", "9deg", "-11deg", "4deg"];
 
 function You({ diary }: { diary: Diary }) {
+  const city = useCity();
   const { loaded, items, snapshot, canChooseBoards } = useItems(diary);
   const me = diary.device.accountId;
   const profiles = useMemo(() => profilesOf(items), [items]);
@@ -97,7 +99,7 @@ function You({ diary }: { diary: Diary }) {
               </svg>
             </span>
             <span className="mt-1.5 text-[13px] text-ink-2">
-              Mumbai{since ? ` · keeping it since ${new Date(since).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}` : ""}
+              {city.name}{since ? ` · keeping it since ${new Date(since).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}` : ""}
             </span>
             {isAdmin && (
               <span className="mt-1.5">
