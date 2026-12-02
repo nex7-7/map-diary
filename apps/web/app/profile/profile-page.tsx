@@ -67,10 +67,12 @@ function You({ diary }: { diary: Diary }) {
   const mineTags = snapshot.tags.filter((t) => t.authorId === me).length;
   const since = myPlaces.map((l) => l.addedAt).sort()[0];
   const master = canChooseBoards ? snapshot.boards.find((b) => b.kind === "master") : undefined;
+  // Personal and groups: the master board holds the shared places, not opinions.
+  const boardCount = snapshot.boards.filter((b) => b.kind !== "master").length;
   const avatar = mine?.avatar;
 
   const contents: { href: string; title: string; value: string }[] = [
-    { href: "/boards", title: "Boards", value: String(snapshot.boards.length || (groups ? groups.length + 2 : "")) },
+    { href: "/boards", title: "Boards", value: String(boardCount || (groups ? groups.length + 1 : "")) },
     // Making a group and pasting a group invite live on /groups, which must be reachable before
     // someone is in any group.
     { href: "/groups", title: "Groups", value: groups ? String(groups.length) : "" },
@@ -124,7 +126,7 @@ function You({ diary }: { diary: Diary }) {
       <div className={`rise ${y.stats}`} style={{ animationDelay: "0.3s" }}>
         <Stat n={visited.length} label="stamped" ink="var(--seal)" />
         <Stat n={toGo} label="to go" ink="var(--graphite)" />
-        <Stat n={snapshot.boards.length} label="boards" ink="var(--plum)" />
+        <Stat n={boardCount} label="boards" ink="var(--plum)" />
         <Stat n={mineTags} label="tags" ink="var(--indigo)" />
       </div>
 
@@ -228,7 +230,7 @@ function You({ diary }: { diary: Diary }) {
                   <ProfileEditor diary={diary} masterId={master.id} current={mine} takenNames={taken} />
                 </div>
               ) : (
-                <p className="hand m-0 text-[15.5px] text-ink-2">You can set a name and picture once the Public board is ready. Until then friends see you as “Friend”.</p>
+                <p className="hand m-0 text-[15.5px] text-ink-2">You can set a name and picture once the diary has finished setting up. Until then friends see you as “Friend”.</p>
               )}
             </CollapsibleContent>
           </Collapsible>

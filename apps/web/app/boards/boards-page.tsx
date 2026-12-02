@@ -15,7 +15,7 @@ import { boardTint, Emoji, Glyph, Icon, Notebook, SealFace, type NotebookTab } f
 import { cn } from "@/lib/utils";
 import k from "./boards.module.css";
 
-/** `/boards`: every board, Public, each group and Personal, as tabs of one notebook. */
+/** `/boards`: each group and Personal, as tabs of one notebook. There is no Public board. */
 export function BoardsPage() {
   return (
     <DeviceGate>
@@ -30,8 +30,9 @@ export function BoardsPage() {
 
 function Boards({ diary }: { diary: Diary }) {
   const { loaded, snapshot } = useItems(diary);
-  // Public first, then groups by name, then Personal, so a shared board opens by default.
-  const all = useMemo(() => [...snapshot.boards].sort((a, b) => TAB_ORDER[a.kind] - TAB_ORDER[b.kind] || a.name.localeCompare(b.name)), [snapshot.boards]);
+  // Groups by name, then Personal, so a shared board opens by default. The master board holds
+  // the catalogue and profiles only, so it has no tab.
+  const all = useMemo(() => snapshot.boards.filter((b) => b.kind !== "master").sort((a, b) => TAB_ORDER[a.kind] - TAB_ORDER[b.kind] || a.name.localeCompare(b.name)), [snapshot.boards]);
   const [picked, setPicked] = useState<string | null>(null);
   const board = all.find((b) => b.id === picked) ?? all[0];
   let g = 0;
@@ -47,7 +48,7 @@ function Boards({ diary }: { diary: Diary }) {
         <p className="hand px-6 text-[17px] text-ink-3">Opening…</p>
       ) : !board ? (
         <div className="flex flex-col gap-3 px-6">
-          <p className="hand m-0 text-[17px] text-ink-2">No boards on this device yet. Once you&apos;re on the Public board or in a group, it shows up here.</p>
+          <p className="hand m-0 text-[17px] text-ink-2">No boards on this device yet. Once you&apos;re in a group, it shows up here.</p>
           <Link href="/groups" className="sketch-link self-start text-[14px] font-semibold">
             Make a group or join one
           </Link>

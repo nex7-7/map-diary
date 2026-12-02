@@ -140,7 +140,9 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
   let groupN = 0;
   const tabs: NotebookTab[] = [
     { id: "all", label: "All", tint: boardTint("all") },
-    ...[...snapshot.boards]
+    // The master board holds the shared places only, never opinions, so it has no tab.
+    ...snapshot.boards
+      .filter((b) => b.kind !== "master")
       .sort((a, b) => ORDER[a.kind] - ORDER[b.kind])
       .map((b) => ({ id: b.id, label: b.name, tint: boardTint(b.kind, b.kind === "group" ? groupN++ : 0) })),
   ].map((t) => (t.id === board ? { ...t, count: listed.length } : t));

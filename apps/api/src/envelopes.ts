@@ -86,6 +86,9 @@ const BEYOND_CLAUDE = `EXISTS (SELECT 1 FROM envelope_boards xb JOIN boards xk O
   WHERE xb.envelope_id = envelopes.id AND xk.kind NOT IN ('master', 'personal'))`;
 
 /** The next change number, computed inside the statement that uses it. */
+/** Opinions: they go to Personal and groups, never to the master board (the catalogue key). */
+const OPINION_TYPES: ReadonlySet<string> = new Set(["status", "tag_def", "tag", "comment"]);
+
 const NEXT_SEQ = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM envelopes)";
 
 export const envelopes = new Hono<AuthedEnv>();
@@ -220,6 +223,10 @@ export async function pushEnvelopes(
     if (e.type === "place" && master !== null && !(onMaster && e.boards.length === 1)) {
       // The catalogue lives on the master board alone, so everyone reads one copy of each place.
       rejected.push({ id: e.id, reason: "place_not_on_master" });
+    } else if (OPINION_TYPES.has(e.type) && onMaster) {
+      // There is no Public board any more: the master key keeps the catalogue and profiles only.
+      // Opinions go to Personal and groups; the author's device re-seals an old one there.
+      rejected.push({ id: e.id, reason: "opinion_on_master" });
     } else if (e.type === "private_place" && onMaster) {
       // Dropped pins never enter the catalogue.
       rejected.push({ id: e.id, reason: "private_on_master" });

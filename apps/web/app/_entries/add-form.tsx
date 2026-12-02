@@ -7,7 +7,7 @@ import { api, type Diary } from "@/lib/device";
 import { addOpinions, addPlace, findCataloguePlace, findLocalPlace } from "@/lib/entries/actions";
 import { buildFacts } from "@/lib/entries/facts";
 import { categoryStyle, STATUS_LABELS } from "@/lib/places/categories";
-import { branchOf, knownByName, nearestArea, outletAreas, statusOf } from "@/lib/places/chains";
+import { branchOf, knownPlaces, nearestArea, outletAreas, statusOf } from "@/lib/places/chains";
 import { ApiError } from "@map-diary/sync";
 import { userMessage } from "@/lib/errors";
 import { parseEntry, parseLink, type LinkSource, type ParsedEntry } from "@/lib/entries/parse-input";
@@ -106,10 +106,8 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
   const fromLink = !pinned && parsed.location !== undefined && parsed.source === "google-maps";
   const kind = fromLink ? "place" : "private_place";
   const choices = boardChoices(snapshot.boards.filter((b) => diary.boards.some((k) => k.id === b.id)));
-  const noPublic = onto ? onto.isPrivate : kind === "private_place" && !findLater;
-  // A dropped pin's opinions stay off the Public board, as the pin itself does.
   const usable = (ids: readonly string[]) => {
-    const kept = noPublic ? ids.filter((id) => choices.find((b) => b.id === id)?.kind !== "master") : [...ids];
+    const kept = ids.filter((id) => choices.some((b) => b.id === id));
     return kept.length > 0 ? kept : [diary.device.personalBoardId];
   };
   const pickedBoards = usable(boards);
@@ -124,12 +122,10 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
     () => (kind === "place" && location && name.trim() && !duplicate ? branchOf(items, { name, location }) : undefined),
     [items, kind, location, name, duplicate],
   );
-  // A name sent to be looked up may be a place already in the diary, maybe already on the list.
+  // A name sent to be looked up (typed, or read off a Zomato, District or Google link) may be a
+  // place already in the diary, maybe already on the list. Part of the name or a typo is enough.
   const known = useMemo(
-    () =>
-      findLater && !duplicate && name.trim()
-        ? (knownByName(items, name, diary.device.accountId) ?? (name.includes(",") ? knownByName(items, name.split(",")[0]!, diary.device.accountId) : undefined))
-        : undefined,
+    () => (findLater && !duplicate && name.trim() ? knownPlaces(items, name, diary.device.accountId) : []),
     [items, findLater, duplicate, name, diary.device.accountId],
   );
   const [joinBranch, setJoinBranch] = useState(true);
@@ -194,22 +190,20 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
   };
 
   /** Puts the status, tags and note on a place already in the diary, with no lookup. */
-  const saveOnto = async (placeId: string, placeName: string, isPrivate: boolean) => {
+  const saveOnto = async (placeId: string, placeName: string) => {
     setError(null);
     setSaving(true);
     try {
       const addedAt = initial?.pending && status === "visited" ? { visitedAt: initial.pending.createdAt } : {};
-      // Notes on a dropped pin stay off the Public board, as the pin does.
-      const keep = (ids: readonly string[]) => (isPrivate ? usableOff(ids) : [...ids]);
       await addOpinions(diary, placeId, {
         status,
         ...addedAt,
         tagIds: [...selected],
         newTags,
         comment,
-        boards: keep(pickedBoards),
-        ...(tagBoards ? { tagBoards: keep(tagBoards) } : {}),
-        ...(noteBoards ? { commentBoards: keep(noteBoards) } : {}),
+        boards: pickedBoards,
+        ...(tagBoards ? { tagBoards } : {}),
+        ...(noteBoards ? { commentBoards: noteBoards } : {}),
       });
       if (initial?.pending) await (await getPendingQueue(diary)).dismiss(initial.pending.id);
       onSaved(placeId, { name: placeName, status });
@@ -218,14 +212,9 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
       setSaving(false);
     }
   };
-  const usableOff = (ids: readonly string[]) => {
-    const kept = ids.filter((id) => choices.find((b) => b.id === id)?.kind !== "master");
-    return kept.length > 0 ? kept : [diary.device.personalBoardId];
-  };
-
   const save = async () => {
     setError(null);
-    if (onto) return saveOnto(onto.id, onto.name, onto.isPrivate);
+    if (onto) return saveOnto(onto.id, onto.name);
     if (findLater) return queue();
     const result = buildFacts({
       name: name || (location && !parsed.link ? "Dropped pin" : ""),
@@ -359,25 +348,37 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
             </div>
           </Slip>
         )}
-        {known && (
+        {known.length > 0 && (
           <Slip kicker="Already in your diary">
-            <p className={styles.slipline}>
-              <b>{known.name}</b>
-              {known.status ? ` · ${STATUS_LABELS[known.status]}` : " is on the map"}. Is it this one? If the lookup finds it, your notes go onto it anyway.
-            </p>
-            <div className={styles.slipactions}>
-              <button
-                type="button"
-                className={styles.textbutton}
-                disabled={saving}
-                onClick={() => void saveOnto(known.placeId, known.name, items.find((i) => i.id === known.placeId)?.type === "private_place")}
-              >
-                Yes, add my notes
-              </button>
-              <Link href={`/place#${known.placeId}`} className={styles.textbutton}>
-                Open it
-              </Link>
-            </div>
+            {known.length === 1 ? (
+              <p className={styles.slipline}>
+                <b>{known[0]!.name}</b>
+                {known[0]!.status ? ` · ${STATUS_LABELS[known[0]!.status]}` : " is on the map"}. Is it this one? If the lookup finds it, your notes go onto it anyway.
+              </p>
+            ) : (
+              <p className={styles.slipline}>Is it one of these? If the lookup finds it, your notes go onto it anyway.</p>
+            )}
+            {known.map((k) => (
+              <div key={k.placeId} className={styles.slipactions}>
+                {known.length > 1 && (
+                  <span className={styles.knownname}>
+                    <b>{k.name}</b>
+                    {k.status ? ` · ${STATUS_LABELS[k.status]}` : ""}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className={styles.textbutton}
+                  disabled={saving}
+                  onClick={() => void saveOnto(k.placeId, k.name)}
+                >
+                  {known.length > 1 ? "This one" : "Yes, add my notes"}
+                </button>
+                <Link href={`/place#${k.placeId}`} className={styles.textbutton}>
+                  Open it
+                </Link>
+              </div>
+            ))}
           </Slip>
         )}
         {match?.kind === "branch" && (
@@ -461,7 +462,7 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
 
       <div className={styles.section}>
         <span className={styles.label}>Who sees this</span>
-        <BoardPicker boards={choices} value={pickedBoards} onChange={setBoards} noPublic={noPublic} />
+        <BoardPicker boards={choices} value={pickedBoards} onChange={setBoards} />
       </div>
 
       {onto ? null : branchFacts && categoryEdit === null ? (
@@ -493,7 +494,7 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
           onToggle={toggleTag}
           onCreate={(def) => setNewTags([...newTags, def])}
         />
-        {selectedAll.size > 0 && <FollowBoards what="Tags" boards={choices} statusBoards={pickedBoards} value={tagBoards ?? null} onChange={setTagBoards} noPublic={noPublic} />}
+        {selectedAll.size > 0 && <FollowBoards what="Tags" boards={choices} statusBoards={pickedBoards} value={tagBoards ?? null} onChange={setTagBoards} />}
       </div>
 
       <div className={styles.section}>
@@ -507,7 +508,7 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />
-        {comment.trim() && <FollowBoards what="Note" boards={choices} statusBoards={pickedBoards} value={noteBoards ?? null} onChange={setNoteBoards} noPublic={noPublic} />}
+        {comment.trim() && <FollowBoards what="Note" boards={choices} statusBoards={pickedBoards} value={noteBoards ?? null} onChange={setNoteBoards} />}
       </div>
 
       <div className={styles.savebar}>

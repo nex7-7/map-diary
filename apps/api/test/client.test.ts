@@ -390,22 +390,22 @@ describe("device setup, sign-in and sync", () => {
     await expectSetupError(again.complete(api), "invite_invalid");
     expect((await listAppInvites(api, phone)).map((i) => i.id)).not.toContain(invite.id);
 
-    // The invite carried the Public board, every key version of it, rotations included.
+    // The invite carried the master board (the shared places), every key version of it, rotations included.
     const masterNow = me.boards.find((b) => b.kind === "master")!;
     expect(masterNow.keyVersion).toBeGreaterThan(1);
     expect(friend.boardKeys.filter((k) => k.boardId === masterNow.id).map((k) => k.version).sort()).toEqual(
       Array.from({ length: masterNow.keyVersion }, (_, i) => i + 1),
     );
 
-    // The friend reads the admin's Public items and writes to their own diary.
+    // The friend reads what the admin keeps on the master board (their profile) and writes to their own diary.
     const admin = diaryOf(phone);
-    const pub = await admin.write({ type: "comment", placeId: "place-9", payload: { text: "for everyone" }, boards: [masterNow.id] });
+    const pub = await admin.write({ type: "profile", placeId: null, payload: { name: "Snehil" }, boards: [masterNow.id] });
     await admin.sync();
     const d = diaryOf(friend);
     await d.write({ type: "status", placeId: "place-9", payload: { status: "want" } });
     await d.sync();
     expect(d.getStatus()).toMatchObject({ phase: "idle", pending: 0, error: null });
-    expect((await d.getItem(pub.id))?.payload).toEqual({ text: "for everyone" });
+    expect((await d.getItem(pub.id))?.payload).toEqual({ name: "Snehil" });
     expect(d.skipped).toEqual([]);
 
     // Only the admin manages invites and members.

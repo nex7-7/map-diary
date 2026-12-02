@@ -151,7 +151,7 @@ export function ProfileEditor({
         <span className={s.hint}>
           {clash
             ? `Someone on the app is already called ${clean}. You can keep it, but a surname initial helps friends tell you apart.`
-            : "Everyone on the app sees your name and picture next to your opinions. Both are encrypted on the Public board, so the server can't see them."}
+            : "Everyone on the app sees your name and picture next to your opinions. Both are encrypted, so the server can't see them."}
         </span>
       </label>
 

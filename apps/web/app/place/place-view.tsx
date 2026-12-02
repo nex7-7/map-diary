@@ -114,15 +114,14 @@ export function PlaceView({ diary, placeId: asked }: { diary: Diary; placeId: st
   // On a chain stamped Visited: the locations this person has been to.
   const been = outlets && myStatusOpinion?.status === "visited" ? visitedOutlets(place, myStatusOpinion) : undefined;
   const scope = commentScope ?? (been ? (outlets?.find((o) => been.has(o.id))?.id ?? "all") : "all");
-  // Only boards the person is in whose readers can all see this place (a dropped pin never goes Public).
+  // Only boards the person is in whose readers can all see this place.
   const choices = boardChoices(opinionBoards(snapshot, place).filter((b) => diary.boards.some((k) => k.id === b.id)));
   // New opinions here go where the person's status is, unless they pick otherwise.
   const picked = (boardEdit ?? myStatusOpinion?.boards ?? [diary.device.personalBoardId]).filter((id) => choices.some((b) => b.id === id));
-  const onBoards = picked.filter((id) => !place.isPrivate || choices.find((b) => b.id === id)?.kind !== "master");
-  const boards = onBoards.length > 0 ? onBoards : [diary.device.personalBoardId];
+  const boards = picked.length > 0 ? picked : [diary.device.personalBoardId];
   // Tags and comments go with the status unless the person picks their own boards for them.
   const usable = (ids: readonly string[] | null) => {
-    const kept = (ids ?? []).filter((id) => choices.some((b) => b.id === id && !(place.isPrivate && b.kind === "master")));
+    const kept = (ids ?? []).filter((id) => choices.some((b) => b.id === id));
     return kept.length > 0 ? kept : boards;
   };
   const tagBoards = usable(tagBoardEdit);
@@ -414,7 +413,6 @@ export function PlaceView({ diary, placeId: asked }: { diary: Diary; placeId: st
             <BoardPicker
               boards={choices}
               value={boards}
-              noPublic={place.isPrivate}
               onChange={(next) => {
                 setBoardEdit(next);
                 // Moving the status moves the place on the person's list for those boards too,
@@ -469,7 +467,7 @@ export function PlaceView({ diary, placeId: asked }: { diary: Diary; placeId: st
               onCreate={(def) => run(async () => applyTag(diary, place.id, await defineTag(diary, def, tagBoards), tagBoards))}
             />
             {myStatus !== null && (
-              <FollowBoards compact what="New tags" boards={choices} statusBoards={boards} value={tagBoardEdit && tagBoards} onChange={setTagBoardEdit} noPublic={place.isPrivate} />
+              <FollowBoards compact what="New tags" boards={choices} statusBoards={boards} value={tagBoardEdit && tagBoards} onChange={setTagBoardEdit} />
             )}
           </section>
 
@@ -519,7 +517,7 @@ export function PlaceView({ diary, placeId: asked }: { diary: Diary; placeId: st
                   Add comment
                 </button>
                 {myStatus !== null && (
-                  <FollowBoards compact what="Comment" boards={choices} statusBoards={boards} value={commentBoardEdit && commentBoards} onChange={setCommentBoardEdit} noPublic={place.isPrivate} />
+                  <FollowBoards compact what="Comment" boards={choices} statusBoards={boards} value={commentBoardEdit && commentBoards} onChange={setCommentBoardEdit} />
                 )}
               </div>
             </form>

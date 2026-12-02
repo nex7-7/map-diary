@@ -179,7 +179,7 @@ export function Admin({ diary }: { diary: Diary }) {
             Removed: {removed.map((m) => `${nameOf(m)} (${day(m.removedAt!)})`).join(", ")}
           </p>
         )}
-        <p className={s.hint}>Removing someone gives everyone a new Public key. You still can’t read their Personal board or groups you’re not in.</p>
+        <p className={s.hint}>Removing someone gives everyone a new key for the shared places. You still can’t read their Personal board or groups you’re not in.</p>
       </section>
 
       <Sheet open={removing !== null} onClose={() => setRemoving(null)} label="Remove a member">
@@ -355,7 +355,7 @@ function RemoveMember({ diary, member, name, onCancel, onDone }: { diary: Diary;
       </div>
       <h2 className="heading-m">Remove {name} from the app?</h2>
       <p style={{ margin: 0, color: "var(--ink-2)" }}>
-        Every device of theirs is signed out at once and they can’t sign back in. Everyone gets a new Public key. This can’t be
+        Every device of theirs is signed out at once and they can’t sign back in. Everyone gets a new key for the shared places. This can’t be
         undone; to have them back, send a new invite.
       </p>
       {error && <p className={s.error}>{error}</p>}
