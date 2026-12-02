@@ -10,12 +10,12 @@ The full design is in @docs/architecture.md — read it before planning or chang
 - **Location stays on the device.** Never send GPS coordinates of the user to any server or API.
 - **Zero cost.** Cloudflare free tier only (Workers, D1, R2, cron). No paid APIs, no Google Maps/Places API, no Supabase/Firebase.
 - **Claude assistant scope:** place catalogue (master key) + the owner's personal board. It never holds group keys.
-- **No Public board.** Opinions go to Personal and groups only, in any mix; the master key holds the catalogue and profiles, never opinions.
+- **No Public board.** Opinions go to Personal alone (only its owner reads it) or to one or more groups, never both; the master key holds the catalogue and profiles, never opinions.
 - **No moderation.** No code path lets anyone (including admin) hide or delete another person's opinion.
 
 ## Data model in one paragraph
 
-Places hold shared facts (written once; only admin edits). People attach opinions (status, tag definition, tag, comment). Each opinion is encrypted once with a random content key, wrapped once per chosen board. Boards: each group (group key) and personal (personal key); an opinion can go to any mix of them. The master key (everyone) holds only the place catalogue and profiles. Default board for new opinions: personal. A place is on a person's list only with a status opinion (Visited / Want to). A board shows only opinions from its own members. Leaving a group deletes that person's opinions on its board and rotates the group key. Every item has one author, so sync is last-write-wins per envelope.
+Places hold shared facts (written once; only admin edits). People attach opinions (status, tag definition, tag, comment). Each opinion is encrypted once with a random content key, wrapped once per chosen board. Boards: each group (group key) and personal (personal key); an opinion goes to Personal alone or to one or more groups. The master key (everyone) holds only the place catalogue and profiles. Default board for new opinions: personal. A place is on a person's list only with a status opinion (Visited / Want to). A board shows only opinions from its own members. Leaving a group deletes that person's opinions on its board and rotates the group key. Every item has one author, so sync is last-write-wins per envelope.
 
 ## Stack
 

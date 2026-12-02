@@ -328,16 +328,19 @@ describe("the master board and the place catalogue", () => {
       ].sort(),
     );
   });
-  it("moves an old Public opinion to its author's Personal board and groups, and refuses new ones", async () => {
+  it("moves an old Public opinion to its author's groups, and refuses new ones", async () => {
     const masterId = masterBoardOf(admin)!.id;
     const f = diaryOf(friend, friendStorage);
     await f.sync();
     const groupId = await createGroup(f, api, "Bandra lot");
     await f.sync();
 
-    // Asking for the old Public board puts a new opinion on Personal and every group instead.
+    // Asking for the old Public board puts a new opinion on every group instead, and one shared
+    // with a group is not also kept on Personal, which only its owner reads.
     const asked = await f.write({ type: "comment", placeId: cafeId, payload: { text: "asked for Public" }, boards: [masterId] });
-    expect([...asked.boardIds].sort()).toEqual([f.device.personalBoardId, groupId].sort());
+    expect(asked.boardIds).toEqual([groupId]);
+    const both = await f.write({ type: "comment", placeId: cafeId, payload: { text: "both" }, boards: [f.device.personalBoardId, groupId] });
+    expect(both.boardIds).toEqual([groupId]);
 
     // One sealed to the master board by hand is refused.
     const old = sealEnvelope({
@@ -352,7 +355,7 @@ describe("the master board and the place catalogue", () => {
     expect((await api.pushEnvelopes([old], signer(f.device))).rejected).toEqual([{ id: old.id, reason: "opinion_on_master" }]);
 
     // One posted before the change, put in D1 the way the Worker used to take it, moves on the
-    // author's next session: to their Personal board and their group, never master.
+    // author's next session: to their group, never master or Personal.
     const seq = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM envelopes)";
     await env.DB.batch([
       env.DB.prepare(
@@ -370,7 +373,7 @@ describe("the master board and the place catalogue", () => {
     expect(next.getStatus()).toMatchObject({ phase: "idle", pending: 0, error: null });
     expect(next.skipped).toEqual([]);
     const rows = await env.DB.prepare("SELECT board_id FROM envelope_boards WHERE envelope_id = ?").bind(old.id).all<{ board_id: string }>();
-    expect(rows.results.map((r) => r.board_id).sort()).toEqual([f.device.personalBoardId, groupId].sort());
+    expect(rows.results.map((r) => r.board_id)).toEqual([groupId]);
     expect((await next.getItem(old.id))?.payload).toEqual({ text: "old public note" });
 
     // Profiles stay on the master board, so everyone on the app still sees names.

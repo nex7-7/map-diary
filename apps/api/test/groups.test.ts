@@ -199,12 +199,16 @@ describe("groups", () => {
       payload: { text: "Go for the prawns" },
       boards: [groupId],
     });
+    // Ravi's own other group (an opinion shared with a group is never also kept on Personal).
+    const ravisOwn = await createGroup(ravi, api, "Ravi's lot");
+    await ravi.sync();
     const ravisBoth = await ravi.write({
       type: "status",
       placeId: "place-2",
       payload: { status: "visited" },
-      boards: [groupId, ravi.device.personalBoardId],
+      boards: [groupId, ravisOwn],
     });
+    expect([...ravisBoth.boardIds].sort()).toEqual([groupId, ravisOwn].sort());
     await ravi.sync();
     await asha.sync();
     expect((await asha.listItems()).map((i) => i.id)).toEqual(expect.arrayContaining([ravisComment.id, ravisBoth.id]));
@@ -222,7 +226,7 @@ describe("groups", () => {
     expect(ashaIds).not.toContain(ravisBoth.id);
     expect(asha.device.boardKeys.some((k) => k.boardId === groupId && k.version === 2)).toBe(true);
 
-    // Ravi's device forgets the group. Its item that was also on the Personal board stays there.
+    // Ravi's device forgets the group. Its item that was also on Ravi's other group stays there.
     await ravi.sync();
     const raviItems = await ravi.listItems();
     expect(raviItems.map((i) => i.id)).toContain(ravisBoth.id);

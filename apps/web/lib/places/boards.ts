@@ -108,13 +108,14 @@ export function boardName(snapshot: DiarySnapshot, id: string): string {
 }
 
 /**
- * The boards picked after a tap on `id`: Personal and any of the person's groups, in any mix.
- * Something always stays picked. (There is no Public board to pick.)
+ * The boards picked after a tap on `id`. Personal stands alone (only its owner reads it), while
+ * groups can be picked together. Something always stays picked. (There is no Public board.)
  */
 export function pickBoard(boards: readonly Pick<Board, "id" | "kind">[], value: readonly string[], id: string): string[] {
-  const usable = (v: string) => boards.some((b) => b.id === v && b.kind !== "master");
-  if (!usable(id)) return [...value];
-  const current = value.filter(usable);
-  const next = current.includes(id) ? current.filter((v) => v !== id) : [...current, id];
-  return next.length > 0 ? next : current;
+  const kind = (v: string) => boards.find((b) => b.id === v)?.kind;
+  if (kind(id) === "personal") return [id];
+  if (kind(id) !== "group") return [...value];
+  const groups = value.filter((v) => kind(v) === "group");
+  const next = groups.includes(id) ? groups.filter((v) => v !== id) : [...groups, id];
+  return next.length > 0 ? next : [...value];
 }

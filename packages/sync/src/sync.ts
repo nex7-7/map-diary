@@ -25,12 +25,24 @@ const PUSH_BATCH = 100;
 const OPINION_TYPES: ReadonlySet<EnvelopeType> = new Set<EnvelopeType>(["status", "tag_def", "tag", "comment"]);
 
 /**
- * Where an opinion once posted to the old Public board goes: its other boards, plus the
- * author's Personal board and every group they are in (who could read it before).
+ * The boards an opinion may go to, from the ones asked for. Personal stands alone, since only
+ * its owner reads it: an opinion shared with a group is not also kept on Personal (the author
+ * reads it through the group). The old Public board is gone: an opinion once posted there goes
+ * to every group the author is in instead (who could read it before), or Personal without one.
  */
-export function offMaster(ids: readonly string[], masterId: string, personalId: string, boards: readonly BoardInfo[] | undefined): string[] {
-  const groups = (boards ?? []).filter((b) => b.kind === "group").map((b) => b.id);
-  return [...new Set([...ids.filter((id) => id !== masterId), personalId, ...groups])];
+export function opinionBoardIds(
+  ids: readonly string[],
+  masterId: string | undefined,
+  personalId: string,
+  boards: readonly BoardInfo[] | undefined,
+): string[] {
+  let out = [...new Set(ids)];
+  if (masterId !== undefined && out.includes(masterId)) {
+    const groups = (boards ?? []).filter((b) => b.kind === "group").map((b) => b.id);
+    out = [...new Set([...out.filter((id) => id !== masterId), ...groups])];
+  }
+  if (out.length > 1) out = out.filter((id) => id !== personalId);
+  return out.length > 0 ? out : [personalId];
 }
 
 export type SyncPhase = "idle" | "syncing" | "offline" | "error";
@@ -146,7 +158,7 @@ export class Diary {
   private ringStale = false;
   /** Set when this device gained a board, so the next round pulls everything again to fetch its past items. */
   private rewind = false;
-  /** Whether this session has moved the account's old Public opinions to Personal and groups. */
+  /** Whether this session has put the account's opinions on the boards they may go to. */
   private offMasterChecked = false;
 
   private current: DeviceState;
@@ -258,7 +270,7 @@ export class Diary {
       const known = this.device.boards;
       if (known) ids = ids.filter((id) => id === personal || known.some((b) => b.id === id));
       if (type === "private_place") ids = ids.filter((id) => id !== master?.id);
-      if (master && OPINION_TYPES.has(type) && ids.includes(master.id)) ids = offMaster(ids, master.id, personal, known);
+      if (OPINION_TYPES.has(type)) ids = opinionBoardIds(ids, master?.id, personal, known);
       if (ids.length === 0) ids = [personal];
     }
     return ids.map((id) => {
@@ -440,17 +452,20 @@ export class Diary {
   }
 
   /**
-   * There is no Public board any more: the master key keeps the catalogue and profiles only.
-   * This account's opinions still posted there move to its Personal board and every group it
-   * is in, the closest to who could read them before. Only the author's devices can re-seal
-   * them, so each of its devices does this on sync; until then groups show them as before.
+   * Puts this account's opinions on the boards `opinionBoardIds` allows: one still on the old
+   * Public board moves to every group the author is in (or Personal without one), and one shared
+   * with a group comes off Personal. Only the author's devices can re-seal them, so each of its
+   * devices does this on sync; until then groups show old Public opinions as before.
    */
-  private async moveOpinionsOffMaster(): Promise<void> {
+  private async tidyOpinionBoards(): Promise<void> {
     const master = masterBoardOf(this.device);
-    if (!master) return;
+    const personal = this.device.personalBoardId;
     let moved = false;
     for (const item of await this.storage.listItems()) {
-      if (!OPINION_TYPES.has(item.type) || item.authorId !== this.device.accountId || !item.boardIds.includes(master.id)) continue;
+      if (!OPINION_TYPES.has(item.type) || item.authorId !== this.device.accountId) continue;
+      const onMaster = master !== undefined && item.boardIds.includes(master.id);
+      const sharedToo = item.boardIds.includes(personal) && item.boardIds.length > 1;
+      if (!onMaster && !sharedToo) continue;
       let boards: BoardKey[];
       try {
         boards = this.boardKeysFor(item.type, item.boardIds);
@@ -542,7 +557,7 @@ export class Diary {
       await this.pull();
       if (!this.offMasterChecked) {
         // Once a session, after a full pull, so every device's copy of the account's items is in.
-        await this.moveOpinionsOffMaster();
+        await this.tidyOpinionBoards();
         this.offMasterChecked = true;
       }
       if (this.stale.length > 0) this.ringStale = true;
