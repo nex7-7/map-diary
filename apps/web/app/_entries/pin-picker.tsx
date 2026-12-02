@@ -58,6 +58,7 @@ export function PinPicker({ value, onChange, still = false }: Props) {
           center: start ? [start.lng, start.lat] : [...city.center],
           zoom: start ? 16 : 11,
           minZoom: 9,
+          maxBounds: [...city.bounds],
           maxZoom: 19,
           attributionControl: false,
           interactive: !still,

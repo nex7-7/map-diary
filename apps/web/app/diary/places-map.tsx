@@ -69,7 +69,8 @@ export function PlacesMap({ city, listed, here, selectedId, onSelect, onLongPres
           zoom: 11,
           minZoom: 9,
           maxZoom: 18,
-          maxBounds: padBounds(city.bounds, 0.15),
+          // Exactly the map file's area: any wider and a zoomed-out wide screen shows blank paper past its edge.
+          maxBounds: [...city.bounds],
           attributionControl: false,
         });
         map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
@@ -189,10 +190,6 @@ function addLongPress(map: MapLibre, fire: (at: LngLat) => void): void {
     e.preventDefault();
     report(e.lngLat);
   });
-}
-
-function padBounds([w, s, e, n]: readonly [number, number, number, number], pad: number): [number, number, number, number] {
-  return [w - pad, s - pad, e + pad, n + pad];
 }
 
 function progressLabel(loaded: number, total: number | undefined): string {
