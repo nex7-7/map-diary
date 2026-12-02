@@ -227,7 +227,7 @@ function Invite({ diary, onMade }: { diary: Diary; onMade: () => void }) {
   }
 
   const message = made
-    ? `Join my Mumbai places diary: ${made.link}\n\nOn iPhone, add the page to your Home Screen first, open it from there and type this code: ${made.code}`
+    ? `Join my places diary: ${made.link}\n\nOn iPhone, add the page to your Home Screen first, open it from there and type this code: ${made.code}`
     : "";
 
   async function share() {

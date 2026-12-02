@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# Cut the Mumbai map file out of the latest Protomaps planet build.
+# Cut a city's map file out of the latest Protomaps planet build.
 # Only the tiles inside the bounding box are downloaded (HTTP range requests).
 #
-# Usage: scripts/pmtiles/build.sh [output-file]
+# Usage: CITY=bangalore scripts/pmtiles/build.sh [output-file]   (CITY: mumbai (default) or bangalore)
+# The boxes match packages/crypto/src/cities.ts.
 # Needs: go-pmtiles (`go install github.com/protomaps/go-pmtiles@latest`), curl.
 set -euo pipefail
 
-OUT="${1:-mumbai.pmtiles}"
+CITY="${CITY:-mumbai}"
+OUT="${1:-$CITY.pmtiles}"
 
-# Greater Mumbai, Thane and Navi Mumbai (west,south,east,north).
-BBOX="${BBOX:-72.75,18.85,73.15,19.35}"
+# west,south,east,north
+case "$CITY" in
+  # Greater Mumbai, Thane and Navi Mumbai.
+  mumbai) DEFAULT_BBOX="72.75,18.85,73.15,19.35" ;;
+  # Bengaluru with Whitefield, Electronic City, Kengeri, Yelahanka and the airport.
+  bangalore) DEFAULT_BBOX="77.35,12.75,77.85,13.25" ;;
+  *) echo "Unknown CITY: $CITY" >&2; exit 1 ;;
+esac
+BBOX="${BBOX:-$DEFAULT_BBOX}"
 MAXZOOM="${MAXZOOM:-15}"
 
 PMTILES="${PMTILES:-$(command -v pmtiles || command -v go-pmtiles || true)}"

@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Map as MapLibre, NavigationControl, type GeoJSONSource, type MapMouseEvent, type MapTouchEvent } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { addAttribution } from "@/lib/map/attribution";
+import type { City } from "@map-diary/crypto";
 import { loadMapFile } from "@/lib/map/map-file";
 import { registerProtocol } from "@/lib/map/protocol";
 import {
@@ -11,8 +12,6 @@ import {
   drawMapImage,
   HERE_SOURCE,
   hereCollection,
-  MUMBAI_BOUNDS,
-  MUMBAI_CENTER,
   PIN_LAYER,
   PINS_SOURCE,
   onMap,
@@ -29,6 +28,8 @@ const LONG_PRESS_MS = 600;
 type LoadState = { kind: "loading"; loaded: number; total: number | undefined } | { kind: "ready" } | { kind: "failed"; message: string };
 
 interface Props {
+  /** The city whose map file is drawn; changing it loads that city's map. */
+  city: City;
   listed: readonly ListedPlace[];
   here: LngLat | undefined;
   selectedId: string | null;
@@ -37,7 +38,7 @@ interface Props {
   onLongPress?: (at: LngLat) => void;
 }
 
-export function PlacesMap({ listed, here, selectedId, onSelect, onLongPress }: Props) {
+export function PlacesMap({ city, listed, here, selectedId, onSelect, onLongPress }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const [state, setState] = useState<LoadState>({ kind: "loading", loaded: 0, total: undefined });
@@ -56,18 +57,19 @@ export function PlacesMap({ listed, here, selectedId, onSelect, onLongPress }: P
       map.getSource<GeoJSONSource>(HERE_SOURCE)?.setData(hereCollection(here));
     };
 
-    loadMapFile((loaded, total) => setState({ kind: "loading", loaded, total }), abort.signal)
+    setState({ kind: "loading", loaded: 0, total: undefined });
+    loadMapFile(city, (loaded, total) => setState({ kind: "loading", loaded, total }), abort.signal)
       .then((file) => {
         if (abort.signal.aborted || !container.current) return;
         registerProtocol(file);
         map = new MapLibre({
           container: container.current,
-          style: basemapStyle(location.origin),
-          center: MUMBAI_CENTER,
+          style: basemapStyle(location.origin, city),
+          center: [...city.center],
           zoom: 11,
           minZoom: 9,
           maxZoom: 18,
-          maxBounds: padBounds(MUMBAI_BOUNDS as [number, number, number, number], 0.15),
+          maxBounds: padBounds(city.bounds, 0.15),
           attributionControl: false,
         });
         map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
@@ -102,7 +104,7 @@ export function PlacesMap({ listed, here, selectedId, onSelect, onLongPress }: P
       map?.remove();
       mapRef.current = null;
     };
-  }, [attempt]);
+  }, [attempt, city]);
 
   // Keep pins and the position dot in step with the filters.
   useEffect(() => {
@@ -136,7 +138,7 @@ export function PlacesMap({ listed, here, selectedId, onSelect, onLongPress }: P
       {state.kind === "loading" && (
         <div className="absolute inset-0 grid place-items-center p-6" role="status">
           <div className="page pop flex w-full max-w-[300px] flex-col gap-2 rounded-[16px] border-[1.5px] border-ink p-5 text-center shadow-[0_4px_0_var(--ink)] [--r:-1deg]">
-            <p className="font-serif text-[20px] leading-tight">Inking the Mumbai map onto this device…</p>
+            <p className="font-serif text-[20px] leading-tight">Inking the {city.name} map onto this device…</p>
             <p className="hand text-[15px] text-ink-3">{progressLabel(state.loaded, state.total)}</p>
             {state.total !== undefined && (
               <span className="h-2 overflow-hidden rounded-full border border-ink bg-paper-deep">
@@ -189,7 +191,7 @@ function addLongPress(map: MapLibre, fire: (at: LngLat) => void): void {
   });
 }
 
-function padBounds([w, s, e, n]: [number, number, number, number], pad: number): [number, number, number, number] {
+function padBounds([w, s, e, n]: readonly [number, number, number, number], pad: number): [number, number, number, number] {
   return [w - pad, s - pad, e + pad, n + pad];
 }
 

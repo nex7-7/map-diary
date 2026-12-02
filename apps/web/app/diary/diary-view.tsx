@@ -3,7 +3,9 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CityPicker } from "@/app/_shell/city-picker";
 import { MeLink } from "@/app/_shell/me-link";
+import { inCity, useCity } from "@/lib/map/city";
 import { cuisinesOf, EMPTY_FILTERS, filterPlaces, sortPlaces, type PlaceFilters, type SortKey } from "@/lib/places/filter";
 import type { DiarySnapshot, DiarySource, LngLat, Status } from "@/lib/places/types";
 import { cn } from "@/lib/utils";
@@ -80,9 +82,12 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
     el.scrollTop = scroll.current[el.dataset.board ?? "all"] ?? 0;
   }, []);
 
-  const listed = useMemo(() => (snapshot ? sortPlaces(filterPlaces(snapshot.places, filters, snapshot.me.id, here), sort) : []), [snapshot, filters, here, sort]);
-  const mine = useMemo(() => (snapshot ? filterPlaces(snapshot.places, EMPTY_FILTERS, snapshot.me.id).filter((l) => l.mine) : []), [snapshot]);
-  const cuisines = useMemo(() => (snapshot ? cuisinesOf(snapshot.places) : []), [snapshot]);
+  const city = useCity();
+  /** The places in the city this device shows (any outlet of a chain), plus those on no city map. */
+  const places = useMemo(() => (snapshot ? snapshot.places.filter((p) => inCity((p.outlets ?? [p]).map((o) => o.location), city)) : []), [snapshot, city]);
+  const listed = useMemo(() => (snapshot ? sortPlaces(filterPlaces(places, filters, snapshot.me.id, here), sort) : []), [snapshot, places, filters, here, sort]);
+  const mine = useMemo(() => (snapshot ? filterPlaces(places, EMPTY_FILTERS, snapshot.me.id).filter((l) => l.mine) : []), [snapshot, places]);
+  const cuisines = useMemo(() => cuisinesOf(places), [places]);
   const selected = listed.find((l) => l.place.id === selectedId);
 
   /** Asks for the position only on tap. It stays in this tab's memory. */
@@ -126,7 +131,7 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
 
   const { query, statuses, categories, tagIds, cuisines: picked, maxPriceInr, authorIds } = filters;
   const filtered = query.trim() !== "" || maxPriceInr !== null || [statuses, categories, tagIds, picked, authorIds].some((f) => f.length > 0);
-  const empty = snapshot.places.length === 0 ? "diary" : filtered ? "filters" : "board";
+  const empty = snapshot.places.length === 0 ? "diary" : places.length === 0 ? "city" : filtered ? "filters" : "board";
   // Friends see others' places here too, so it's only "Your" places when every one is theirs.
   const whose = listed.every((l) => l.mine) ? "Your" : "Our";
   const want = mine.filter((l) => l.status === "want").length;
@@ -165,8 +170,9 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
       <section className={cn("flex min-h-0 w-full flex-col min-[900px]:flex min-[900px]:w-[440px] min-[900px]:shrink-0", view === "list" ? "flex" : "hidden")} aria-label={`${whose} places`}>
         <header className="flex flex-col gap-3 px-4 pt-[max(16px,env(safe-area-inset-top))] pb-3.5">
           <div className="flex items-center justify-between gap-2">
-            <p className="kicker rise min-w-0">{snapshot.me.name && snapshot.me.name !== "Me" ? `${snapshot.me.name}'s diary · Mumbai` : "Your diary · Mumbai"}</p>
+            <p className="kicker rise min-w-0">{snapshot.me.name && snapshot.me.name !== "Me" ? `${snapshot.me.name}'s diary` : "Your diary"}</p>
             <div className="flex items-center gap-2">
+              <CityPicker className="h-8 bg-page" align="right" />
               <button type="button" className="chip soft size-8 justify-center p-0" onClick={() => setTake((n) => n + 1)} aria-label="Replay the animations">
                 <Icon name="refresh" size="s" />
               </button>
@@ -255,6 +261,7 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
       {/* The map */}
       <section className={cn("relative min-h-0 flex-1 min-[900px]:block", view === "map" ? "block" : "hidden")} aria-label="Map">
         <PlacesMap
+          city={city}
           listed={listed}
           here={here}
           selectedId={selectedId}
@@ -263,9 +270,9 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
         />
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[max(12px,env(safe-area-inset-top))]">
           <div className="pointer-events-auto flex items-center gap-2">
-            <p className="page flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3.5 shadow-[0_2px_0_var(--ink)] min-[900px]:hidden">
-              <span className="kicker text-ink">Mumbai</span>
-              <span className="hand text-[15px] text-ink-2">· {stamped} stamped</span>
+            <CityPicker className="h-9 bg-page shadow-[0_2px_0_var(--ink)] min-[900px]:hidden" />
+            <p className="page flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3.5 shadow-[0_2px_0_var(--ink)] max-[380px]:hidden min-[900px]:hidden">
+              <span className="hand text-[15px] text-ink-2">{stamped} stamped</span>
             </p>
             <span className="flex-1" />
             {nearMeChip}

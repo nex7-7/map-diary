@@ -13,7 +13,7 @@ sealing) and `apps/api/src/resolver.ts` (routes).
    anywhere else, and from a Claude device), so all of their devices hold it.
 2. The resolver lists pending jobs, looks each one up, and answers with up to five
    candidates or `{ "failed": true }`.
-3. The Worker checks the answer (`parseResolution`: Mumbai bounds, known category, whole ₹
+3. The Worker checks the answer (`parseResolution`: inside a city map (Mumbai or Bangalore, `packages/crypto/src/cities.ts`), known category, whole ₹
    price, https links), seals it to the job's key (`crypto_box_seal`) and clears the query.
 4. Any of the person's open devices polls the job, takes the result with
    `POST /api/resolver/jobs/:id/take` (which drops the job in the same statement, so only one
@@ -78,7 +78,7 @@ interface ResolverResult {
   candidates: ResolvedPlace[]; // 1 to 5; more than one means the person picks in the Inbox
   chain?: {                    // only when the match is one outlet of a chain
     name: string;              // ≤ 200, e.g. "The Bombay Cartel"
-    outlets: ResolvedPlace[];  // the chain's other outlets in Mumbai, ≤ 40, checked like candidates
+    outlets: ResolvedPlace[];  // the chain's other outlets in the same city, ≤ 40, checked like candidates
   };
 }
 

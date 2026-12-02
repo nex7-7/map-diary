@@ -9,7 +9,7 @@ A private, end-to-end encrypted map diary of Mumbai places I have been to and wa
 - **Users:** me, plus a group of 4 (including me) and a group of 2 (including me). Friends use iPhones and are not technical.
 - **Core jobs:** add a place (name, link or dropped pin), tag it, comment on it, mark it Visited or Want to, and see everything on a map.
 - **Signature features:** per-opinion visibility (boards), custom tags with descriptions, a wallet bleeder (a signature dish and its price) for food places, Claude-assisted resolution, and proximity alerts on my Android phone.
-- **Scope:** Mumbai only for now; the data model does not assume a city.
+- **Scope:** Mumbai and Bangalore. Each person picks the city their device shows (kept on the device); the data model does not assume a city, and the cities with a map are listed in `packages/crypto/src/cities.ts`.
 
 ## Principles and constraints
 
@@ -57,7 +57,7 @@ Everything runs on one free Cloudflare account behind `map.snehilsinha.com`; not
 
 - **Worker:** the only server code. Serves the sync API, invites, encrypted key backups, the MCP server for Claude, and the resolver job queue.
 - **D1:** one row per envelope, plus wrapped keys and device records.
-- **R2:** the Mumbai offline map file (PMTiles), downloaded once and cached.
+- **R2:** one offline map file (PMTiles) per city, `mumbai.pmtiles` and `bangalore.pmtiles`; a device downloads the one for the city it shows, once, and caches it.
 - **Cron trigger:** expires stale resolver jobs. No other scheduled work.
 - **Domain:** bought on Namecheap, DNS on Cloudflare; only the `map` subdomain is added.
 
@@ -69,7 +69,7 @@ Next.js, React and TypeScript on Cloudflare, with all decryption in the browser.
 - **API Worker:** a separate small Worker (Hono) for sync, invites, key backups, the resolver queue and the MCP server.
 - **On-device store:** IndexedDB holding the device's keys, decrypted items and pending places, each record sealed (AES-GCM) under a per-browser key made with WebCrypto as non-extractable, so a copy of the browser's files cannot be read elsewhere. Code running inside the open app can still use it.
 - **Crypto:** libsodium (libsodium-wrappers).
-- **Map:** MapLibre GL with a Mumbai PMTiles file from R2.
+- **Map:** MapLibre GL with a PMTiles file per city (Mumbai, Bangalore) from R2.
 - **Android:** Capacitor shell plus a custom Kotlin geofencing plugin. Target device: CMF Phone 1 (Nothing OS).
 - **Claude:** Pro plan. Custom connector for the MCP server; a scheduled task for the resolver.
 
@@ -111,7 +111,8 @@ Places hold shared facts, people attach opinions to them, and every opinion is p
 - Dropped pins are private places and never enter the shared catalogue.
 - **Chains:** each outlet of a chain is its own catalogue place (own pin, address, links and duplicate check), and its facts carry the chain's id and name. The app folds a chain's outlets into one place page with a row per location, one list entry, and a pin per outlet. Status and tags count for the whole chain (one status per person); a comment is about one outlet or all of them. Boards work as for any place. The resolver returns a chain's other outlets and the Inbox asks whether to add all of them or only one. The resolver keeps no memory, so the device itself compares a newly found place with the catalogue it already holds: the same name at the same spot adds to the existing place, and the same name elsewhere asks "Another branch of …?" and, if so, joins it (a place not yet in a chain lends its id as the chain id, and the admin's device writes the chain into its facts). Anyone who can see a catalogue place can add another location to it from its place page by pasting a link (a Google Maps link is placed on the device; a Zomato or District link goes to the resolver and joins once found); a single place becomes a chain that way. Only the admin can add an existing place to a chain (Edit details → Part of a chain); the Claude assistant can also do it, but only for places it added itself.
 - **Categories:** Restaurant (multi-course), One hit wonders (a place focused on one item: burgers, pasta, ramen), Café/Bar, Roadside Stall, Desserts, Movies, Recreation, Beach, plus custom ones. The five food and drink ones carry a wallet bleeder.
-- **Places outside Mumbai:** only through a one-time allowance for importing my old notes list (until 2026-10-27, admin's Claude assistant only): such a place is a private place on my Personal board, never in the catalogue, and gets no map pin.
+- **City:** a place belongs to the city whose map box holds it. The map and list show the device's chosen city (a chain with an outlet there counts); the Add sheet, pin picker and resolver accept a place in either city. A plain name added while the device shows Bangalore goes to the resolver as "<name> (in Bangalore)"; names are looked up in Mumbai otherwise.
+- **Places outside Mumbai and Bangalore:** only through a one-time allowance for importing my old notes list (until 2026-10-27, admin's Claude assistant only): such a place is a private place on my Personal board, never in the catalogue, and gets no map pin.
 - **Wallet bleeder:** food and drink only, a menu price in ₹ to judge a place by its appetizer or the equivalent. Restaurant: the median price of the chicken dishes in the appetizer section (small plates). One hit wonders and roadside stalls: the median of the chicken options of the main item. No chicken on the menu: the same section's veg dishes. Café/Bar and Desserts: the price of the most popular dish. The resolver sends the dishes and the median is worked out in code.
 
 **Decided**
@@ -163,7 +164,7 @@ Adding saves instantly on the device; everything slow happens afterwards.
 
 **View**
 
-The map uses a Mumbai map file (PMTiles) stored in R2 and cached on the device, so browsing never reveals which area I look at. Near-me sorting asks for location only when tapped.
+The map uses the chosen city's map file (PMTiles) stored in R2 and cached on the device, so browsing never reveals which area I look at; the server only learns which city's file a device downloaded. Near-me sorting asks for location only when tapped.
 
 ## Admin panel
 
@@ -185,7 +186,7 @@ Claude has two separate roles: a resolver that only ever sees a name or link, an
 
 1. The device submits an anonymous job: the link or name plus a one-time public key. No account is attached.
 2. A Claude scheduled task calls `get_pending_jobs` and `submit_resolution` on the Worker's resolver endpoint. It returns name, coordinates, category, cuisine, the signature dish and its menu price.
-3. The Worker validates the result (coordinates inside Mumbai, a plausible ₹ price), encrypts it to the job's key, and deletes the job.
+3. The Worker validates the result (coordinates inside Mumbai or Bangalore, a plausible ₹ price), encrypts it to the job's key, and deletes the job.
 4. Whichever of my devices is open first takes the result (once; the Worker then drops the job) and writes the place facts. The pending item, with the job's one-time key, is a sealed item on my Personal board, so every device of mine holds it; the server still sees no link between the job and my account.
 
 The resolver interface is generic, so another AI or a script could replace Claude.
@@ -239,7 +240,7 @@ The sideloaded Android app is the only place proximity alerts exist, and the ser
 - **Crypto bugs:** mitigated by using libsodium, never custom primitives.
 - **Worker CPU limit:** the free tier allows about 10 ms of CPU per request, and assistant calls decrypt on the Worker. Mitigation: decrypt only (no signature checks on read), only the boards and items a tool needs, and measure with real data before relying on it.
 
-**Out of scope for now:** proximity alerts on iOS and the web; push notifications of any kind; cities beyond Mumbai; a Play Store listing; self-hosting; moderation.
+**Out of scope for now:** proximity alerts on iOS and the web; push notifications of any kind; cities beyond Mumbai and Bangalore; a Play Store listing; self-hosting; moderation.
 
 **Later:** self-hosting the relay; import from my existing notes list; export to Google Maps lists; photo attachments in R2.
 

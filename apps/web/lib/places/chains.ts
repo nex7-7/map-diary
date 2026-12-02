@@ -240,7 +240,7 @@ export function addressArea(address: string | undefined): string | undefined {
   return (address ?? "")
     .split(",")
     .map((p) => p.replace(/\b\d{3}\s?\d{3}\b/g, "").replace(/[\s-]+$/, "").trim())
-    .filter((p) => p && !/^(mumbai|bombay|maharashtra|india)$/i.test(p))
+    .filter((p) => p && !/^(mumbai|bombay|maharashtra|bangalore|bengaluru|karnataka|india)$/i.test(p))
     .at(-1);
 }
 

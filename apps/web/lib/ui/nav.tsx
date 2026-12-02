@@ -1,5 +1,6 @@
 "use client";
 
+import { useCity } from "../map/city";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
@@ -109,11 +110,12 @@ export function TabBar({ current, inboxCount, inboxWaiting }: NavProps) {
 
 /** Wide screens: the book's first page down the left, with the Add seal under the title. */
 export function SideNav({ current, inboxCount, inboxWaiting, isAdmin = false, who }: NavProps) {
+  const city = useCity();
   const cur = DESKTOP_KEY[current];
   return (
     <aside className="page sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col gap-6 overflow-y-auto px-5 pt-7 pb-6 shadow-[1px_0_0_rgb(32_31_27/0.28),3px_0_0_var(--page),4px_0_0_rgb(32_31_27/0.14),6px_0_0_var(--page),7px_0_0_rgb(32_31_27/0.08)] min-[900px]:flex">
       <div>
-        <p className="kicker">Mumbai</p>
+        <p className="kicker">{city.name}</p>
         <p className="mt-1 font-serif text-[30px] leading-none tracking-[-0.02em]">
           Places <em>diary</em>
         </p>

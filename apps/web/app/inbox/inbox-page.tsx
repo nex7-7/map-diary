@@ -390,7 +390,7 @@ function ChainLetter({ item, queue, run, style }: LetterProps) {
     <Letter style={style} postage={<span className="worn text-[11px] text-seal">×{count}</span>}>
       <div className="flex flex-col gap-1 pr-12">
         <span className="font-serif text-[21px]">{chain.name}</span>
-        <span className="text-[12.5px] text-ink-3">{[kind, `${count} outlets in Mumbai`].filter(Boolean).join(" · ")}</span>
+        <span className="text-[12.5px] text-ink-3">{[kind, `${count} outlets`].filter(Boolean).join(" · ")}</span>
         <span className="text-[13.5px] leading-snug text-ink">
           {visited ? <b>Which one did you go to?</b> : "They all go on the map as one place."}
         </span>

@@ -19,7 +19,7 @@ a plain JSON reply. `GET` and `DELETE` answer `405`.
 | Tool | Input | Output |
 | --- | --- | --- |
 | `get_pending_jobs` | `{ limit?: 1-50 }` (default 10) | `{ jobs: [{ id, query, expandedUrl?, linkName?, attempts, createdAt }] }`. Each listing counts an attempt; 5 without an answer fails the job |
-| `submit_resolution` | `{ jobId, candidates: ResolvedPlace[] }` or `{ jobId, failed: true }` | `{ jobId, status }`, or an error in plain words (outside Mumbai, bad price, already answered…) that Claude can fix and retry. A failed job can still be answered while `get_failed_jobs` lists it |
+| `submit_resolution` | `{ jobId, candidates: ResolvedPlace[] }` or `{ jobId, failed: true }` | `{ jobId, status }`, or an error in plain words (outside Mumbai and Bangalore, bad price, already answered…) that Claude can fix and retry. A failed job can still be answered while `get_failed_jobs` lists it |
 | `get_failed_jobs` | `{ limit?: 1-50 }` (default 10) | Failed jobs the device still waits on, newest first, same fields as `get_pending_jobs`. Listing counts no attempt |
 | `requeue_job` | `{ jobId, query? }` | Puts a failed job back in the queue with fresh attempts, with `query` (a better link, or name and area) in place of the old one. A job still pending can have its `query` swapped the same way |
 
@@ -90,7 +90,7 @@ as in step 3.
 ## Scheduled task prompt
 
 ```text
-You resolve places for my private Mumbai map diary, using the "Map diary resolver"
+You resolve places for my private map diary of Mumbai and Bangalore places, using the "Map diary resolver"
 connector. Use no other connector, and do not save anything about these places to memory.
 
 1. Call get_pending_jobs with limit 10. If there are no jobs, stop and say "No pending jobs."
@@ -100,9 +100,9 @@ connector. Use no other connector, and do not save anything about these places t
    the best evidence. A Google Search URL there (from a share.google link) gives, in its q,
    the place's name as Google knows it: look that name up as below. If linkName is present,
    the query is a Zomato share link that only opens the app: don't open it, but search
-   Zomato for linkName in Mumbai and use its page; if several branches carry that name, give
-   each one as a candidate. Search the web for anything else. A plain name means a place in
-   Mumbai.
+   Zomato for linkName in the query's city and use its page; if several branches carry that
+   name, give each one as a candidate. Search the web for anything else. A query is in Mumbai
+   unless it says Bangalore: a name ending "(in Bangalore)", or a link to a Bangalore page.
    Use the built-in browser whenever you have it: open links, Google searches, Zomato,
    District and Google Maps pages there, not with a web fetch or the code sandbox, which
    these sites refuse. Short links (share.google, link.district.in, maps.app.goo.gl) open
@@ -111,7 +111,7 @@ connector. Use no other connector, and do not save anything about these places t
    "longitude" in the page source, and a Google Maps page carries it in its URL.
    A new outlet may not be on Zomato or District yet: then also search Justdial, magicpin,
    Swiggy, EazyDiner and the brand's own site or store locator for the outlet's address
-   (search "<name> <area> address" and "<name> <area> Mumbai"), and read its coordinates off
+   (search "<name> <area> address" and "<name> <area> <city>"), and read its coordinates off
    a Google Maps result or OpenStreetMap for that address. An address at building or street
    level is enough for the pin. Fail only when no source you can read names the outlet;
    never submit another outlet of the chain in its place.
@@ -119,10 +119,12 @@ connector. Use no other connector, and do not save anything about these places t
    Direction box: a link such as "See all 3 The Bombay Cartel outlets in Mumbai" means it is.
    Open that link and note every outlet listed (name, area and address, and its own Zomato
    link). For a place that is not on Zomato, use Google Maps or the place's own site to find
-   its other Mumbai outlets. Ignore "See all N outlets in <mall or compound>": that lists
+   its other outlets in the same city. Ignore "See all N outlets in <mall or compound>": that lists
    other places in the same building, not the chain. Zomato's list can be short: also check
    the brand's own site or store locator, Swiggy and District, and include every outlet in
-   Mumbai, Thane and Navi Mumbai (Vashi, Belapur) that is inside the map's box. A brand name
+   the same city that is inside its map's box: for Mumbai that is Mumbai, Thane and Navi
+   Mumbai (Vashi, Belapur); for Bangalore, Bengaluru with Whitefield, Electronic City and the
+   airport. Leave out outlets in the other city. A brand name
    with a different prefix is a different chain run by different people: B Bhagat Tarachand
    and K Bhagat Tarachand are two chains, so list only the outlets of the exact brand.
 4. Find the wallet bleeder (food and drink only). Open the place's Menu tab on Zomato and
@@ -154,8 +156,10 @@ connector. Use no other connector, and do not save anything about these places t
      recreation or beach, as decided in step 4a. Bars, pubs, cafés and bakeries are cafe-bar; ice cream, kulfi, mithai and dessert shops
      are desserts; street carts and stalls are roadside-stall.
    - location: lat and lng of the place itself, from Google Maps or the expanded URL.
-     They must be inside Mumbai (lat 18.85 to 19.35, lng 72.75 to 73.15).
-   - address: short, area and city, e.g. "Kamala Mills, Lower Parel, Mumbai".
+     They must be inside Mumbai (lat 18.85 to 19.35, lng 72.75 to 73.15) or Bangalore
+     (lat 12.75 to 13.25, lng 77.35 to 77.85).
+   - address: short, area and city, e.g. "Kamala Mills, Lower Parel, Mumbai" or
+     "100 Feet Road, Indiranagar, Bangalore".
    - cuisine: for food and drink only, e.g. "Parsi" or "South Indian".
    - signatureDish: from step 4: rule, section and chicken (not for popular), and dishes,
      each with its name and priceInr in whole rupees (no ranges), at most 40.
@@ -165,7 +169,7 @@ connector. Use no other connector, and do not save anything about these places t
      candidate: its own location, address and Zomato link in sourceLinks. Use the same
      category and signatureDish for each outlet unless its menu says otherwise. Leave out outlets
      outside the map's box or ones you cannot place on the map. At most 40.
-   - If you cannot find the place, or it is outside Mumbai, call submit_resolution with
+   - If you cannot find the place, or it is outside Mumbai and Bangalore, call submit_resolution with
      failed: true instead.
 6. Never invent a fact. Leave out any optional field you could not check.
 7. If submit_resolution returns an error, fix what it names and try once more; if it says

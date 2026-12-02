@@ -16,11 +16,12 @@ interface Props {
   onSelect: (id: string) => void;
   onSetStatus: (id: string, status: Status) => void;
   /** Why the list could be empty: a new diary, a quiet board, or filters that rule everything out. */
-  empty: "diary" | "board" | "filters";
+  empty: "diary" | "city" | "board" | "filters";
 }
 
 const EMPTY_TEXT: Record<Props["empty"], string> = {
   diary: "Your diary is empty. Add your first place with the red Add button, or long-press the map to drop a pin.",
+  city: "No places in this city yet. Add one, or pick another city at the top.",
   board: "Nothing on this board yet.",
   filters: "Nothing here matches. Try clearing the search or a filter.",
 };

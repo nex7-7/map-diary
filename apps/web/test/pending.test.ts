@@ -822,4 +822,15 @@ describe("lookupQuery", () => {
     expect(lookupQuery({ query: "https://maps.app.goo.gl/abc", draft: draft("Cafe") })).toBe("https://maps.app.goo.gl/abc");
     expect(lookupQuery({ query: "Cafe Madras", draft: draft("Cafe Madras") })).toBe("Cafe Madras");
   });
+
+  it("says which city a name added in Bangalore is in", () => {
+    const blr = (label: string): PendingDraft => ({ ...draft(label), city: "bangalore" });
+    expect(lookupQuery({ query: "Toit", draft: blr("Toit") })).toBe("Toit (in Bangalore)");
+    expect(lookupQuery({ query: "Toit, Indiranagar, Bangalore", draft: blr("Toit") })).toBe("Toit, Indiranagar, Bangalore");
+    expect(lookupQuery({ query: onelink, draft: blr("Toit") })).toBe(`Toit ${onelink} (in Bangalore)`);
+    // A bare link stays bare, so the Worker can still read it.
+    expect(lookupQuery({ query: onelink, draft: blr(onelink) })).toBe(onelink);
+    expect(lookupQuery({ query: "https://www.zomato.com/bangalore/toit-indiranagar", draft: blr("Toit") })).toBe("https://www.zomato.com/bangalore/toit-indiranagar");
+    expect(lookupQuery({ query: "Toit", draft: { ...draft("Toit"), city: "mumbai" } })).toBe("Toit");
+  });
 });

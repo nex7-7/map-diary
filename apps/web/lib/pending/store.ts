@@ -7,6 +7,7 @@ import {
   type ResolvedChain,
   type ResolvedPlace,
 } from "@map-diary/crypto";
+import type { CityId } from "@map-diary/crypto";
 import { loadAtRestKey } from "@map-diary/sync";
 import type { TagDefPayload } from "../places/payloads";
 import type { Category, PlaceChain, Status } from "../places/types";
@@ -23,6 +24,11 @@ import type { Category, PlaceChain, Status } from "../places/types";
 export interface PendingDraft {
   /** What to call it while it waits: the typed name, or the name guessed from the link. */
   label: string;
+  /**
+   * The city a name is looked up in, when it is not Mumbai: the city the device showed when the
+   * place was added. Links say where they are on their own.
+   */
+  city?: CityId;
   /** The link as given, kept as a source link. */
   link?: string;
   /**

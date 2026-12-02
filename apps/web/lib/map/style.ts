@@ -1,23 +1,18 @@
 import { layers, namedFlavor, type Flavor } from "@protomaps/basemaps";
 import type { FeatureCollection, Point } from "geojson";
-import type { LayerSpecification, LngLatBoundsLike, StyleSpecification } from "maplibre-gl";
+import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 import { categoryStyle } from "../places/categories";
 import { CATEGORY_GLYPHS, type GlyphName } from "../ui/icon-paths";
 import type { ListedPlace } from "../places/filter";
 import type { LngLat } from "../places/types";
-import { MAP_FILE_NAME } from "./map-file";
-
-/** The area covered by the map file (west, south, east, north). */
-export const MUMBAI_BOUNDS: LngLatBoundsLike = [72.75, 18.85, 73.15, 19.35];
-export const MUMBAI_CENTER: [number, number] = [72.86, 19.05];
+import { onAnyMap, type City } from "@map-diary/crypto";
 
 /**
- * Whether a spot is inside the map file's area. Places outside it (the owner's one-time import
- * of places in other cities) get no pin.
+ * Whether a spot is inside one of the city map files (Mumbai, Bangalore). Places outside them
+ * (the owner's one-time import of places in other cities) get no pin.
  */
 export function onMap({ lng, lat }: LngLat): boolean {
-  const [west, south, east, north] = MUMBAI_BOUNDS as [number, number, number, number];
-  return lng >= west && lng <= east && lat >= south && lat <= north;
+  return onAnyMap(lat, lng);
 }
 
 export const PINS_SOURCE = "pins";
@@ -29,7 +24,7 @@ export const PIN_LAYER = "pins";
  * paper: ink road edges, a pale indigo sea with pencil hatching, faint buildings. Glyphs
  * and sprites are static files served with the app, so labels need no third-party request.
  */
-export function basemapStyle(origin: string): StyleSpecification {
+export function basemapStyle(origin: string, city: City): StyleSpecification {
   return {
     version: 8,
     glyphs: `${origin}/map/fonts/{fontstack}/{range}.pbf`,
@@ -37,7 +32,7 @@ export function basemapStyle(origin: string): StyleSpecification {
     sources: {
       protomaps: {
         type: "vector",
-        url: `pmtiles://${MAP_FILE_NAME}`,
+        url: `pmtiles://${city.mapFile}`,
         attribution: '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org/copyright">OpenStreetMap</a>',
       },
       [PINS_SOURCE]: { type: "geojson", data: emptyCollection() },
