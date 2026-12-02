@@ -77,7 +77,7 @@ Toasts use sonner (`components/ui/sonner.tsx`, styles in `app/toast.css`), pinne
 | Code | Message |
 | --- | --- |
 | `too_many` | There are already ten open invites. Cancel one first. |
-| `no_master` | The Public board isn't set up on this device yet. Open the diary, let it sync, then try again. |
+| `no_master` | The shared places aren't set up on this device yet. Open the diary, let it sync, then try again. |
 | `stale` | The diary's keys just changed. Open the diary, let it sync, then try again. |
 | `not_found` | That's already gone. Reload to see the latest. |
 | `forbidden` | Only the admin can do that. |
@@ -150,7 +150,7 @@ Toasts use sonner (`components/ui/sonner.tsx`, styles in `app/toast.css`), pinne
 | `cannot_remove_self` | You can't remove yourself from the diary. |
 | `bad_account_signature` | That passphrase or recovery phrase didn't match this account. |
 | `lookup_taken` | Choose a different passphrase. |
-| `no_master_board` | The Public board isn't set up yet. Open the diary, let it sync, then try again. |
+| `no_master_board` | The shared places aren't set up yet. Open the diary, let it sync, then try again. |
 | `resolver_not_configured` | Place lookups aren't set up on the server yet. |
 | `queue_full` | Too many places are waiting to be looked up. Try again in a few hours. |
 | `registration_closed` | This diary is already set up. You need an invite link to join. |
@@ -163,7 +163,7 @@ Toasts use sonner (`components/ui/sonner.tsx`, styles in `app/toast.css`), pinne
 | `too_many_pairings` | There are already a few codes waiting. Wait ten minutes for them to expire, then make a new one. |
 | `not_joined` | The other device hasn't joined yet. Wait for its code to show, then approve. |
 | `claude_connected` | Claude is already connected. Remove it first to connect it again with a new secret. |
-| `master_exists` | The Public board is already set up. Reload the app. |
+| `master_exists` | The shared places are already set up. Reload the app. |
 | `not_expanded` | That link couldn't be opened. Paste the full Google Maps link instead. |
 | `bad_device_authorization` | The device that tried to join wasn't approved properly. Make a new code and try again. |
 | `board_not_allowed` | You're not on that board any more. Reload to see the latest. |
@@ -176,7 +176,7 @@ Toasts use sonner (`components/ui/sonner.tsx`, styles in `app/toast.css`), pinne
 | `duplicate_place` | That place is already in the diary, so yours stayed on this device only. Search for it and add your status there. |
 | `board_not_allowed` | You're no longer on one of the boards you picked, so that change stayed on this device only. |
 | `facts_locked` | Only the admin can change a place's details now, so your edit stayed on this device only. |
-| `private_on_master` | A dropped pin can't go on the Public board, so it stayed on this device only. |
+| `private_on_master` | A dropped pin can't go in the shared places, so it stayed on this device only. |
 | `not_author` | Only the person who wrote that can change it, so your edit stayed on this device only. |
 | `immutable_field` | That change isn't allowed, so it stayed on this device only. |
 | `bad_signature` | The server couldn't verify a change from this device, so it stayed here only. Reload the app. |

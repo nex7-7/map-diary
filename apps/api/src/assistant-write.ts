@@ -41,7 +41,9 @@ const REJECTIONS: Record<string, string> = {
   board_not_allowed: "Claude cannot post to that board.",
   duplicate_place: "That place is already in the diary.",
   facts_locked: "Only the admin can change a place's facts once they are written.",
-  place_not_on_master: "Places go on the public catalogue only.",
+  place_not_on_master: "Places go on the shared catalogue only.",
+  opinion_on_master:
+    "That item is still on the old Public board. Open the app once so it can move it to the owner's boards, then try again.",
   not_author: "Claude can only change your own items.",
   deleted: "That item was deleted.",
   immutable_field: "That item cannot be changed that way.",

@@ -14,7 +14,7 @@ const CARDS: { icon: IconName; title: string; text: string }[] = [
   {
     icon: "lock",
     title: "You choose who sees what",
-    text: "Everything you add starts on your Personal board, which only you can read. Put any opinion on the Public board for everyone on the app, or on a group you're in.",
+    text: "Everything you add starts on your Personal board, which only you can read. Share any opinion with one or more of your groups when you want friends to see it.",
   },
   {
     icon: "users",

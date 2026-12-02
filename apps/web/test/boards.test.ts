@@ -118,7 +118,7 @@ describe("board rules", () => {
 
 describe("posting on someone else's place", () => {
   it("offers every board I am in for a catalogue place", () => {
-    expect(opinionBoards(snap, place).map((b) => b.id)).toEqual([PERSONAL, "board-duo", "board-master"]);
+    expect(opinionBoards(snap, place).map((b) => b.id)).toEqual([PERSONAL, "board-duo"]);
   });
 
   it("never offers a board wider than the place's own audience", () => {

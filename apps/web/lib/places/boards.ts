@@ -1,8 +1,9 @@
 import type { Board, DiarySnapshot, PlaceView, TagDefinition } from "./types";
 
 /**
- * Who sees what. A board shows only opinions from its own members; a group also shows its
- * members' master-board opinions. Everything here runs on decrypted data on the device.
+ * Who sees what. A board shows only opinions from its own members. There is no Public board
+ * any more, but until its author's device moves an old Public opinion to their Personal board
+ * and groups, each of their groups shows it, as before. Everything here runs on decrypted data on the device.
  */
 
 export const isMember = (board: Board, accountId: string): boolean =>
@@ -75,7 +76,7 @@ export function applyBoardRules(snapshot: DiarySnapshot): DiarySnapshot {
  */
 export function opinionBoards(snapshot: DiarySnapshot, place: PlaceView): Board[] {
   return snapshot.boards
-    .filter((b) => isMember(b, snapshot.me.id) && audienceWithin(b, place.boards, snapshot.boards))
+    .filter((b) => b.kind !== "master" && isMember(b, snapshot.me.id) && audienceWithin(b, place.boards, snapshot.boards))
     .sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind] || a.name.localeCompare(b.name));
 }
 
@@ -107,14 +108,13 @@ export function boardName(snapshot: DiarySnapshot, id: string): string {
 }
 
 /**
- * The boards picked after a tap on `id`. Personal and Public each stand alone (Public already
- * reaches the person's own list and every group's), while groups can be picked together.
- * Something always stays picked.
+ * The boards picked after a tap on `id`: Personal and any of the person's groups, in any mix.
+ * Something always stays picked. (There is no Public board to pick.)
  */
 export function pickBoard(boards: readonly Pick<Board, "id" | "kind">[], value: readonly string[], id: string): string[] {
-  const isGroup = (v: string) => boards.find((b) => b.id === v)?.kind === "group";
-  if (!isGroup(id)) return [id];
-  const groups = value.filter(isGroup);
-  const next = groups.includes(id) ? groups.filter((v) => v !== id) : [...groups, id];
-  return next.length > 0 ? next : [...value];
+  const usable = (v: string) => boards.some((b) => b.id === v && b.kind !== "master");
+  if (!usable(id)) return [...value];
+  const current = value.filter(usable);
+  const next = current.includes(id) ? current.filter((v) => v !== id) : [...current, id];
+  return next.length > 0 ? next : current;
 }

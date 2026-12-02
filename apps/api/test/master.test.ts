@@ -19,6 +19,7 @@ import {
 import {
   Api,
   Diary,
+  createGroup,
   MemoryStorage,
   linkHashKeyOf,
   masterBoardOf,
@@ -274,12 +275,13 @@ describe("the master board and the place catalogue", () => {
     // Only the admin deletes a catalogue place.
     expect((await api.deleteEnvelopes([mine.id], signer(friend))).deleted).toEqual([]);
 
-    // The admin sees the friend's place and their Public status, and can still edit its own facts.
+    // The admin sees the friend's place, but not their status: there is no Public board any more,
+    // so a status asked for it went to the friend's Personal board. The admin can still edit its own facts.
     const a = diaryOf(admin, adminStorage);
     await a.sync();
     const seen = await a.listItems();
     expect(seen.find((i) => i.id === mine.id)?.payload).toMatchObject({ name: "Bastian Worli" });
-    expect(seen.some((i) => i.type === "status" && i.authorId === friend.accountId)).toBe(true);
+    expect(seen.some((i) => i.type === "status" && i.authorId === friend.accountId)).toBe(false);
     expect(seen.some((i) => i.id === pin.id)).toBe(false);
     await a.write({ id: cafeId, type: "place", placeId: null, payload: place("Kyani & Co.", "https://maps.google.com/?cid=111") });
     await a.sync();
@@ -290,9 +292,9 @@ describe("the master board and the place catalogue", () => {
     const lost = await signInWithPassphrase(api, PASSPHRASE);
     const masterId = masterBoardOf(admin)!.id;
 
-    // The friend writes to the Public board while offline, still under master key 1.
+    // The friend sets their name (a profile, on the master board) while offline, still under master key 1.
     const offline = diaryOf(friend, friendStorage, new Api({ origin: ORIGIN, fetch: () => Promise.reject(new TypeError("offline")) }));
-    const late = await offline.write({ type: "comment", placeId: cafeId, payload: { text: "the berry pulao" }, boards: [masterId] });
+    const late = await offline.write({ type: "profile", placeId: null, payload: { name: "Asha" }, boards: [masterId] });
 
     admin = await revokeDevice(api, admin, lost.deviceId, { passphrase: PASSPHRASE });
     expect(masterBoardOf(admin)).toMatchObject({ id: masterId, keyVersion: 2 });
@@ -300,20 +302,20 @@ describe("the master board and the place catalogue", () => {
     expect(me.boards.find((b) => b.id === masterId)?.keyVersion).toBe(2);
 
     const a = diaryOf(admin, adminStorage);
-    const fresh = await a.write({ type: "comment", placeId: cafeId, payload: { text: "new menu" }, boards: [masterId] });
+    const fresh = await a.write({ type: "profile", placeId: null, payload: { name: "Snehil" }, boards: [masterId] });
     await a.sync();
     expect(fresh.boardIds).toEqual([masterId]);
 
-    // The friend collects master key 2, reads the new comment, and re-seals its stale one.
+    // The friend collects master key 2, reads the new profile, and re-seals its stale one.
     const f = diaryOf(friend, friendStorage);
     await f.sync();
     expect(f.getStatus()).toMatchObject({ phase: "idle", pending: 0, error: null });
     expect(writeKey(f.device, masterId)?.version).toBe(2);
-    expect((await f.getItem(fresh.id))?.payload).toEqual({ text: "new menu" });
+    expect((await f.getItem(fresh.id))?.payload).toEqual({ name: "Snehil" });
     expect(f.skipped.filter((s) => s.reason === "stale_key")).toEqual([]);
 
     await a.sync();
-    expect((await a.getItem(late.id))?.payload).toEqual({ text: "the berry pulao" });
+    expect((await a.getItem(late.id))?.payload).toEqual({ name: "Asha" });
 
     // The revoked device's account key opens no wrap of master key 2.
     const rows = await env.DB.prepare("SELECT account_id, account_key_version FROM board_keys WHERE board_id = ? AND key_version = 2")
@@ -325,5 +327,54 @@ describe("the master board and the place catalogue", () => {
         [friend.accountId, 1],
       ].sort(),
     );
+  });
+  it("moves an old Public opinion to its author's Personal board and groups, and refuses new ones", async () => {
+    const masterId = masterBoardOf(admin)!.id;
+    const f = diaryOf(friend, friendStorage);
+    await f.sync();
+    const groupId = await createGroup(f, api, "Bandra lot");
+    await f.sync();
+
+    // Asking for the old Public board puts a new opinion on Personal and every group instead.
+    const asked = await f.write({ type: "comment", placeId: cafeId, payload: { text: "asked for Public" }, boards: [masterId] });
+    expect([...asked.boardIds].sort()).toEqual([f.device.personalBoardId, groupId].sort());
+
+    // One sealed to the master board by hand is refused.
+    const old = sealEnvelope({
+      type: "comment",
+      authorId: f.device.accountId,
+      deviceId: f.device.deviceId,
+      placeId: cafeId,
+      payload: { text: "old public note" },
+      boards: [writeKey(f.device, masterId)!],
+      signSecretKey: f.device.identity.signSecretKey,
+    });
+    expect((await api.pushEnvelopes([old], signer(f.device))).rejected).toEqual([{ id: old.id, reason: "opinion_on_master" }]);
+
+    // One posted before the change, put in D1 the way the Worker used to take it, moves on the
+    // author's next session: to their Personal board and their group, never master.
+    const seq = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM envelopes)";
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO envelopes (id, v, type, author_id, device_id, place_id, created_at, updated_at, nonce, ciphertext, signature, server_updated_at, seq)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${seq})`,
+      ).bind(old.id, old.v, old.type, old.authorId, old.deviceId, old.placeId, old.createdAt, old.updatedAt, fromBase64(old.nonce), fromBase64(old.ciphertext), fromBase64(old.signature), Date.now()),
+      ...old.boards.map((b) =>
+        env.DB.prepare(
+          "INSERT INTO envelope_boards (envelope_id, board_id, key_version, nonce, wrapped_key, seq) SELECT ?, ?, ?, ?, ?, seq FROM envelopes WHERE id = ?",
+        ).bind(old.id, b.boardId, b.keyVersion, fromBase64(b.nonce), fromBase64(b.wrappedKey), old.id),
+      ),
+    ]);
+    const next = diaryOf(f.device, friendStorage);
+    await next.sync();
+    expect(next.getStatus()).toMatchObject({ phase: "idle", pending: 0, error: null });
+    expect(next.skipped).toEqual([]);
+    const rows = await env.DB.prepare("SELECT board_id FROM envelope_boards WHERE envelope_id = ?").bind(old.id).all<{ board_id: string }>();
+    expect(rows.results.map((r) => r.board_id).sort()).toEqual([f.device.personalBoardId, groupId].sort());
+    expect((await next.getItem(old.id))?.payload).toEqual({ text: "old public note" });
+
+    // Profiles stay on the master board, so everyone on the app still sees names.
+    const name = await next.write({ type: "profile", placeId: null, payload: { name: "Asha" }, boards: [masterId] });
+    expect(name.boardIds).toEqual([masterId]);
   });
 });

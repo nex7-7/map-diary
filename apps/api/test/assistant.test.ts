@@ -146,18 +146,21 @@ describe("the Claude assistant's MCP tools", () => {
     expect(await call("get_place", { placeId: "nope" })).toMatchObject({ isError: true });
   });
 
-  it("changes the status in place and can post it publicly", async () => {
-    const set = await call("set_status", { placeId: cafeId, status: "visited", boards: ["public"] });
-    expect(set.value).toMatchObject({ status: "visited", boards: ["public"] });
+  it("changes the status in place, and refuses the old public board", async () => {
+    const pub = await call("set_status", { placeId: cafeId, status: "visited", boards: ["public"] });
+    expect(pub).toMatchObject({ isError: true });
+    expect(pub.text).toMatch(/no public board/);
+    const set = await call("set_status", { placeId: cafeId, status: "visited" });
+    expect(set.value).toMatchObject({ status: "visited", boards: ["personal"] });
     await ownerDiary.sync();
     const statuses = (await ownerDiary.listItems()).filter((i) => i.type === "status" && i.placeId === cafeId);
     expect(statuses).toHaveLength(1);
-    expect(statuses[0]).toMatchObject({ boardIds: [masterBoardOf(owner)!.id], payload: { status: "visited" } });
+    expect(statuses[0]).toMatchObject({ boardIds: [owner.personalBoardId], payload: { status: "visited" } });
   });
 
   it("sets the day of a visit, and keeps it when the status is written again", async () => {
     const dated = await call("set_status", { placeId: cafeId, status: "visited", visitedOn: "2026-10-05" });
-    expect(dated.value).toMatchObject({ status: "visited", visitedOn: "2026-10-05", boards: ["public"] });
+    expect(dated.value).toMatchObject({ status: "visited", visitedOn: "2026-10-05", boards: ["personal"] });
     const visitedAt = Date.UTC(2026, 9, 5, 6, 30);
     expect((await call("set_status", { placeId: cafeId, status: "visited" })).isError).toBe(false);
     await ownerDiary.sync();
@@ -171,7 +174,7 @@ describe("the Claude assistant's MCP tools", () => {
     expect((await call("set_status", { placeId: cafeId, status: "want", visitedOn: "2026-10-05" })).isError).toBe(true);
   });
 
-  it("tags with a new or existing tag, and widens the owner's own tag to the board asked for", async () => {
+  it("tags with a new or existing tag, and refuses the old public board", async () => {
     const made = await call("add_tag", { placeId: cafeId, newTag: { name: "Breakfast", emoji: "🍳" } });
     expect(made.isError).toBe(false);
     const tags = await call("list_tags");
@@ -180,16 +183,11 @@ describe("the Claude assistant's MCP tools", () => {
 
     const again = await call("add_tag", { placeId: cafeId, tagId: breakfast.id });
     expect(again.value.note).toBe("Already tagged.");
-    const widened = await call("add_tag", { placeId: cafeId, tagId: breakfast.id, boards: ["public"] });
-    expect(widened.isError).toBe(false);
-    const after = await call("list_tags");
-    expect((after.value.tags as { id: string; boards: string[] }[]).find((t) => t.id === breakfast.id)!.boards.sort()).toEqual(["personal", "public"]);
-    // The tag on the place moves to the board asked for too, not only its definition.
-    expect(widened.value.boards).toEqual(["personal", "public"]);
+    expect(await call("add_tag", { placeId: cafeId, tagId: breakfast.id, boards: ["public"] })).toMatchObject({ isError: true });
     await ownerDiary.sync();
     const tagged = (await ownerDiary.listItems()).filter((i) => i.type === "tag" && i.placeId === cafeId);
     expect(tagged).toHaveLength(1);
-    expect(tagged[0]!.boardIds.sort()).toEqual([owner.personalBoardId, masterBoardOf(owner)!.id].sort());
+    expect(tagged[0]!.boardIds).toEqual([owner.personalBoardId]);
   });
 
   it("keeps opinions on a dropped pin to the boards the pin is on", async () => {
@@ -201,7 +199,7 @@ describe("the Claude assistant's MCP tools", () => {
     await ownerDiary.sync();
     const publicStatus = await call("set_status", { placeId: pin.id, status: "want", boards: ["public"] });
     expect(publicStatus).toMatchObject({ isError: true });
-    expect(publicStatus.text).toMatch(/dropped pin/);
+    expect(publicStatus.text).toMatch(/no public board/);
     expect((await call("set_status", { placeId: pin.id, status: "want" })).value).toMatchObject({ boards: ["personal"] });
     expect((await call("add_comment", { placeId: pin.id, text: "Best chutney", boards: ["personal", "public"] })).isError).toBe(true);
     expect((await call("add_comment", { placeId: pin.id, text: "Best chutney" })).isError).toBe(false);
@@ -284,8 +282,8 @@ describe("the Claude assistant's MCP tools", () => {
     });
     const fort = await call("add_place", outlet("Fort", 18.93));
     expect(fort.value).toMatchObject({ chain: "Burma Burma", status: "want" });
-    const bandra = await call("add_place", outlet("Bandra West", 19.06, { chain: "burma  burma", status: "visited", boards: ["public"] }));
-    expect(bandra.value).toMatchObject({ chain: "Burma Burma", status: "visited", boards: ["personal", "public"] });
+    const bandra = await call("add_place", outlet("Bandra West", 19.06, { chain: "burma  burma", status: "visited" }));
+    expect(bandra.value).toMatchObject({ chain: "Burma Burma", status: "visited", boards: ["personal"] });
 
     await ownerDiary.sync();
     expect(ownerDiary.skipped).toEqual([]);
@@ -293,13 +291,12 @@ describe("the Claude assistant's MCP tools", () => {
     const chains = [fort, bandra].map((r) => (items.find((i) => i.id === r.value.placeId)!.payload as { chain?: { id: string; name: string } }).chain);
     expect(chains[0]).toEqual(chains[1]);
     expect(chains[0]?.name).toBe("Burma Burma");
-    // One status for the chain: Visited, on both boards.
+    // One status for the chain: Visited, on Personal.
     const ids = [fort.value.placeId, bandra.value.placeId];
     const statuses = items.filter((i) => i.type === "status" && ids.includes(i.placeId));
     expect(statuses).toHaveLength(1);
-    // Combining keeps the day it was stamped Visited.
-    expect(statuses[0]!.payload).toMatchObject({ status: "visited", visitedAt: expect.any(Number) });
-    expect(new Set(statuses[0]!.boardIds)).toEqual(new Set([owner.personalBoardId, masterBoardOf(owner)!.id]));
+    expect(statuses[0]!.payload).toMatchObject({ status: "visited" });
+    expect(statuses[0]!.boardIds).toEqual([owner.personalBoardId]);
 
     const found = await call("search_places", { query: "burma" });
     expect(found.value.places).toMatchObject([{ chain: "Burma Burma", myStatus: "visited" }]);
@@ -316,7 +313,7 @@ describe("the Claude assistant's MCP tools", () => {
         status,
         boards,
       });
-    const bkc = await add("BKC", 19.06, "want", ["public"]);
+    const bkc = await add("BKC", 19.06, "want", ["personal"]);
     const powai = await add("Powai", 19.12, "visited", ["personal"]);
     const ids = [bkc.value.placeId as string, powai.value.placeId as string];
 
@@ -336,7 +333,7 @@ describe("the Claude assistant's MCP tools", () => {
     const statuses = items.filter((i) => i.type === "status" && ids.includes(i.placeId!));
     expect(statuses).toHaveLength(1);
     expect(statuses[0]).toMatchObject({ placeId: ids[1], payload: { status: "visited" } });
-    expect(new Set(statuses[0]!.boardIds)).toEqual(new Set([owner.personalBoardId, masterBoardOf(owner)!.id]));
+    expect(statuses[0]!.boardIds).toEqual([owner.personalBoardId]);
     expect((await call("search_places", { query: "pa pa ya" })).value.total).toBe(1);
 
     // The duplicate check still holds per outlet.
@@ -458,10 +455,9 @@ describe("the Claude assistant's MCP tools", () => {
   });
 
   it("refuses writes until it has the newest key, with a plain message", async () => {
-    // As if another device rotated the master key and no device of the owner has synced since.
-    const master = masterBoardOf(owner)!;
-    await env.DB.prepare("UPDATE boards SET key_version = key_version + 1 WHERE id = ?").bind(master.id).run();
-    const refused = await call("set_status", { placeId: cafeId, status: "want", boards: ["public"] });
+    // As if another device rotated the Personal key and no device of the owner has synced since.
+    await env.DB.prepare("UPDATE boards SET key_version = key_version + 1 WHERE id = ?").bind(owner.personalBoardId).run();
+    const refused = await call("set_status", { placeId: cafeId, status: "want" });
     expect(refused).toMatchObject({ isError: true });
     expect(refused.text).toMatch(/Open the app once/);
     // Reading older items still works.

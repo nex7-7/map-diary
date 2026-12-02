@@ -14,7 +14,7 @@ A private, end-to-end encrypted map diary of Mumbai places I have been to and wa
 ## Principles and constraints
 
 1. **Zero extra cost.** Only Cloudflare's free tier, my own domain (snehilsinha.com) and my existing Claude subscription. No paid APIs, app stores or developer accounts.
-2. **The server is blind.** All opinion content (Public, Group and Private) is encrypted on the device; the server stores ciphertext it cannot read.
+2. **The server is blind.** All opinion content (Group and Private) and the place catalogue are encrypted on the device; the server stores ciphertext it cannot read.
 3. **Location never leaves the device.** GPS is used only on the phone, for distance sorting and proximity alerts.
 4. **Friction as low as a notes app.** Adding a place takes one or two taps; enrichment happens later in the background.
 5. **Friend groups never mix.** Each group's content is readable only by that group.
@@ -79,7 +79,7 @@ Places hold shared facts, people attach opinions to them, and every opinion is p
 
 | Board (audience) | Members | Encrypted with | Claude assistant can read |
 | --- | --- | --- | --- |
-| Master (Public) | Everyone on the app | Master key | Yes |
+| Master (catalogue only) | Everyone on the app | Master key | Places only |
 | Each group | That group's members | That group's key | No |
 | Personal (Private) | Only me | My personal key | Yes, mine only |
 
@@ -99,12 +99,13 @@ Places hold shared facts, people attach opinions to them, and every opinion is p
 
 **Rules**
 
-- Nothing is visible outside the app. The master board is everyone on the app.
+- Nothing is visible outside the app. **There is no Public board** (since 2026-12-02): opinions go only to the Personal board and groups. The master key now holds only the shared place catalogue (facts), profiles (names and pictures) and the duplicate-link key; the Worker refuses any opinion sent to the master board (`opinion_on_master`).
 - A place is on my list only when I have a status opinion (Visited or Want to) on it. Tags and comments need a status first.
-- Each opinion picks its own boards. My Visited can be Public while my comment on the same place stays Private.
+- Each opinion picks its own boards, any mix of Personal and my groups. My Visited can be on both my groups while my comment on the same place stays Private.
 - One opinion can go to several boards, for example both my groups but not master.
-- A board only shows opinions from its own members. A group member's Public opinion appears on that group's board; a non-member's Public opinion appears only on the master board.
-- **A group's list** is every place where some member has a status opinion on that group's board or the master board.
+- A board only shows opinions from its own members.
+- **Old Public opinions:** each author's own device moves its old Public opinions to their Personal board plus every group they are in, on the first sync of a session (the server cannot, as it cannot read or sign them). Until then a group member's old Public opinion still shows on that group's board.
+- **A group's list** is every place where some member has a status opinion on that group's board (or an old Public one not moved yet).
 - Anyone who can see a place can tag and comment on it, at a visibility no wider than their own access.
 - A tag opinion can only go to boards where its tag definition is also visible; the app warns and offers to widen the definition.
 - **Facts:** written once by the first resolution. The person who added a place can still correct a wrong match (look it up again with a better link, or type the details in) for three days, while nobody else has an opinion on it. After that, only the admin can edit them. Duplicate places are blocked by a keyed hash of the normalised source link, which the server can check without reading the place.
@@ -128,7 +129,7 @@ Keys sit at three levels: each board has a symmetric key, board keys are wrapped
 - **Account keys (one set per person):** an X25519 keypair that board keys are wrapped to, and an Ed25519 keypair that proves which devices belong to the account. Both are versioned; revoking a device moves the account to the next version.
 - **Device keys (one set per device):** an X25519 and an Ed25519 keypair generated on the device. The device signs every request and envelope with its own key, and holds the account keys wrapped to its X25519 key.
 - **Personal board key:** a symmetric key for the Personal board, derived from the recovery seed per version.
-- **Master key:** one symmetric key encrypts the master board and the place catalogue, wrapped to every person's account key, so the server cannot read Public items either.
+- **Master key:** one symmetric key encrypts the place catalogue and profiles, wrapped to every person's account key, so the server cannot read them either. It carries no opinions.
 - **Group keys:** one symmetric key per group (XChaCha20-Poly1305), wrapped to each member's account key. Rotation re-wraps for people (at most 10), not for every device.
 - **Invites:** links shared over WhatsApp, with the secret after the `#`, which browsers never send to the server. An **app invite** (admin only, one-time, expires in 7 days) lets a friend create an account and grants the master key; it replaces open signup, which exists only for the very first (admin) account. A **group invite** (any member) grants that group's key.
 - **Adding a device:** on a device you already have, open "Add a device" to show a QR code or link (secret after the `#`). The new device scans it, or types the 10-character code shown under it (on iPhone a scanned link opens in Safari, not the installed app, so the code is typed in the app), and sends its public keys through a short-lived pairing slot on the Worker; both screens show the same 6-character code and you approve on the old device, which authorises the new one and wraps the account keys to it. The server accepts a new device authorised by any active device of the same account. Passphrase sign-in stays as the fallback when no other device is at hand.
@@ -179,7 +180,7 @@ Admin power is enforced by the server, not by keys: it can change shared facts a
 
 ## Claude integration
 
-Claude has two separate roles: a resolver that only ever sees a name or link, and my personal assistant that sees the master board and my personal board, never group boards.
+Claude has two separate roles: a resolver that only ever sees a name or link, and my personal assistant that sees the place catalogue and my personal board, never group boards.
 
 **1. Resolver (any AI, minimal view)**
 
@@ -192,7 +193,7 @@ The resolver interface is generic, so another AI or a script could replace Claud
 
 **2. Personal assistant (me only)**
 
-- **Scope:** the master board and my Personal board. Never any group board.
+- **Scope:** the place catalogue (master key) and my Personal board. Never any group board. It writes opinions to Personal only.
 - Claude is a registered device on my account (kind `claude`). Unlike my other devices it never gets my account keys, since those open every board I am in, groups included. Instead the master and Personal board keys (every version) are wrapped directly to its device key, so group data is cryptographically out of reach.
 - **Connecting:** on one of my devices, Devices → Connect Claude creates the Claude device keys in the browser, wraps the master and Personal keys to it, and makes a random connector secret. The device's secret keys are encrypted with a key derived from that secret and stored on the Worker with a hash of the secret; the secret is shown once, pasted into the connector's request header, and forgotten by the browser. The server alone cannot unlock the Claude device.
 - **Per call:** the connector sends the secret; the Worker finds the device by its hash, unlocks its keys, decrypts what the tool needs, answers, and keeps nothing. While a call runs, the Worker and Anthropic see that plaintext. Signatures are checked when envelopes are pushed, so reads only decrypt.
@@ -225,7 +226,7 @@ The sideloaded Android app is the only place proximity alerts exist, and the ser
 | Claude as my assistant | Yes, during calls | No | Yes, during calls | No | No |
 | Map and search providers | No | No | Search queries only | No | No (offline map file) |
 
-**Known leaks, accepted:** envelope metadata (authors, boards, group ids, timestamps) is visible to the server; a typed name sent to a search service reveals that query; assistant calls expose the master board and my personal board to the Worker and Anthropic while they run.
+**Known leaks, accepted:** envelope metadata (authors, boards, group ids, timestamps) is visible to the server; a typed name sent to a search service reveals that query; assistant calls expose the place catalogue and my personal board to the Worker and Anthropic while they run.
 
 ## Risks, out of scope, later
 
@@ -271,7 +272,7 @@ Status as of 2026-10-19: Phases 1 to 4 are live, and rotating the master key whe
 
 - [ ] Confirm scheduled tasks are available on my Pro plan; if not, I trigger the resolver from chat.
 - [ ] How often should the resolver run? (Default in use: every 6 hours.)
-- [ ] Should Claude post to the master board when asked, or only to my Personal board? (Default: either, Personal unless I say otherwise.)
+- [x] Should Claude post to the master board when asked, or only to my Personal board? Personal only, since there is no Public board (2026-12-02).
 
 **Technical**
 

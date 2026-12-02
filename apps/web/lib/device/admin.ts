@@ -154,7 +154,7 @@ export function members(diary: Diary): Promise<MemberView[]> {
   return listMembers(api, diary.device);
 }
 
-/** Removes someone, then syncs so this device collects the new Public key straight away. */
+/** Removes someone, then syncs so this device collects the new key for the shared places straight away. */
 export async function removeFromApp(diary: Diary, accountId: string): Promise<void> {
   await removeMember(api, diary.device, accountId);
   void diary.sync();
