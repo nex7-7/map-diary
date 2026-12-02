@@ -12,7 +12,7 @@ import { Button, ButtonLink, type IconName } from "@/lib/ui";
 const TIPS: { icon: IconName; title: string; text: string }[] = [
   { icon: "plus", title: "Add a place", text: "Tap Add and paste a Google Maps, Zomato or District link, or just type the name. One tap saves it." },
   { icon: "pin", title: "Drop a pin", text: "Long-press the map to save a spot that has no link. Pins stay private to the boards you pick." },
-  { icon: "lock", title: "Personal first", text: "New opinions go to your Personal board. Pick Public or a group in the Add sheet when you want to share." },
+  { icon: "lock", title: "Personal first", text: "New opinions go to your Personal board. Pick one or more of your groups in the Add sheet when you want to share." },
 ];
 
 /**

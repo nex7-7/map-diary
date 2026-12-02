@@ -106,7 +106,7 @@ export function Devices({ diary }: { diary: Diary }) {
           <button type="button" className={s.action} onClick={() => setOpen({ kind: "claude" })}>
             <IconTile name="sparkles" tone="claude" />
             <span className="heading-s">Connect Claude</span>
-            <span className="sub">Let Claude read and add to Public and Personal</span>
+            <span className="sub">Let Claude read places and add to your Personal board</span>
           </button>
         )}
       </div>
@@ -255,7 +255,7 @@ function DeviceRow({
   onRemove: () => void;
 }) {
   const claude = d.kind === "claude";
-  const what = claude ? "Reads Public and Personal only" : `${KIND_LABEL[d.kind] ?? d.kind} · added ${day(d.createdAt)}`;
+  const what = claude ? "Reads places and your Personal board only" : `${KIND_LABEL[d.kind] ?? d.kind} · added ${day(d.createdAt)}`;
   return (
     <li className={s.row}>
       <IconTile name={iconFor(d)} {...(claude ? { tone: "claude" as const } : {})} />
@@ -332,8 +332,8 @@ function RenameForm({ diary, device, onDone }: { diary: Diary; device: ListedDev
 }
 
 /**
- * Connects Claude as a device that can read and write only the Public and Personal boards,
- * never a group. The connector secret is shown once; this device does not keep it.
+ * Connects Claude as a device that can read the shared place catalogue and read and write the
+ * Personal board, never a group. The connector secret is shown once; this device does not keep it.
  */
 function ConnectClaude({ diary, onClose, onConnected }: { diary: Diary; onClose: () => void; onConnected: () => void }) {
   const { groups } = useGroups(diary);
@@ -378,12 +378,12 @@ function ConnectClaude({ diary, onClose, onConnected }: { diary: Diary; onClose:
       <div>
         <h2 className="display">Connect Claude</h2>
         <p className="sub" style={{ margin: "4px 0 0" }}>
-          Claude becomes one of your devices, with its own key. It can open only two boards.
+          Claude becomes one of your devices, with its own key. It can open only the places and your Personal board.
         </p>
       </div>
       <div className={s.card} style={{ background: "var(--paper)" }}>
-        <p className="kicker">Claude can read and add to</p>
-        {line(true, "Public board", <BoardBadge kind="master" name="Public" />)}
+        <p className="kicker">Claude can open</p>
+        {line(true, "Places in the diary (their facts, not anyone's notes)")}
         {line(true, "Your Personal board", <BoardBadge kind="personal" name="Personal" />)}
         <p className="kicker" style={{ marginTop: 4 }}>
           Claude can never see
@@ -670,7 +670,7 @@ function RemoveDevice({ diary, device, onCancel, onDone }: { diary: Diary; devic
         {device.signedOutByAdmin
           ? "The admin signed it out, so it can’t sync. Your other devices now move to new keys, and every board you’re in gets a fresh key, so it can’t read anything new."
           : device.kind === "claude"
-          ? "Claude stops working at once. Your Public and Personal boards then get fresh keys, so it can’t read anything new. You can connect Claude again later."
+          ? "Claude stops working at once. The places and your Personal board then get fresh keys, so it can’t read anything new. You can connect Claude again later."
           : "It stops syncing at once. Your other devices then move to new keys, and every board you’re in gets a fresh key, so it can’t read anything new."}
       </p>
       <div className={s.field}>

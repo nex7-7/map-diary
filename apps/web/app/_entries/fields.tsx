@@ -195,25 +195,21 @@ const BOARD_HINTS: Record<BoardChoice["kind"], string> = {
 };
 
 /**
- * Where an opinion goes: Personal, Public, or one or more groups; Personal unless the person
- * picks otherwise. `noPublic` greys out the Public board, for a dropped pin, which never
- * leaves its owner's boards.
+ * Where an opinion goes: Personal and any of the person's groups, in any mix; Personal unless
+ * the person picks otherwise. There is no Public board.
  */
 export function BoardPicker({
   boards,
   value,
   onChange,
-  noPublic,
   label = "Who can read it",
 }: {
   boards: readonly BoardChoice[];
   value: readonly string[];
   onChange: (ids: string[]) => void;
-  noPublic?: boolean;
   label?: string;
 }) {
   const picked = boards.filter((b) => value.includes(b.id));
-  const kinds = new Set(picked.map((b) => b.kind));
   return (
     <div className={styles.section}>
       <div className={styles.chips} role="group" aria-label={label}>
@@ -226,7 +222,6 @@ export function BoardPicker({
               className={styles.bopt}
               aria-pressed={on}
               style={BOARD_INK[b.kind]}
-              disabled={noPublic && b.kind === "master"}
               onClick={() => {
                 const next = pickBoard(boards, value, b.id);
                 if (next.join() !== value.join()) onChange(next);
@@ -243,10 +238,7 @@ export function BoardPicker({
         })}
       </div>
       <p className={styles.note}>
-        {noPublic && boards.some((b) => b.kind === "master")
-          ? "A dropped pin stays off the Public board. "
-          : ""}
-        {[...kinds].map((k) => (k === "group" && picked.length > 1 ? "Only those groups can read it." : BOARD_HINTS[k])).join(" ")}
+        {readersHint(picked)}
       </p>
     </div>
   );
@@ -262,7 +254,6 @@ export function FollowBoards({
   statusBoards,
   value,
   onChange,
-  noPublic,
   compact = false,
 }: {
   what: string;
@@ -270,7 +261,6 @@ export function FollowBoards({
   statusBoards: readonly string[];
   value: readonly string[] | null;
   onChange: (ids: string[] | null) => void;
-  noPublic?: boolean;
   /** One short line ("on Personal · Change"), where the page already says tags and notes follow the status. */
   compact?: boolean;
 }) {
@@ -301,13 +291,25 @@ export function FollowBoards({
           </button>
         )}
       </div>
-      {open && <BoardPicker boards={boards} value={shown} onChange={onChange} noPublic={noPublic === true} label={`Who can read the ${what.toLowerCase()}`} />}
+      {open && <BoardPicker boards={boards} value={shown} onChange={onChange} label={`Who can read the ${what.toLowerCase()}`} />}
     </div>
   );
 }
 
-/** The boards an opinion can go to, Personal first. */
+/**
+ * The boards an opinion can go to: Personal first, then groups. The master board holds the
+ * shared catalogue and profiles only, so it is never offered.
+ */
 export function boardChoices(boards: readonly { id: string; kind: BoardChoice["kind"]; name: string }[]): BoardChoice[] {
-  const order = { personal: 0, master: 1, group: 2 } as const;
-  return [...boards].sort((a, b) => order[a.kind] - order[b.kind]);
+  const order = { personal: 0, group: 1, master: 2 } as const;
+  return boards.filter((b) => b.kind !== "master").sort((a, b) => order[a.kind] - order[b.kind]);
+}
+
+/** Who can read something posted to these boards, in one sentence. */
+export function readersHint(picked: readonly Pick<BoardChoice, "kind" | "name">[]): string {
+  const groups = picked.filter((b) => b.kind === "group").map((b) => b.name);
+  const personal = picked.some((b) => b.kind === "personal");
+  if (groups.length === 0) return BOARD_HINTS.personal;
+  const who = groups.length === 1 ? groups[0]! : `${groups.slice(0, -1).join(", ")} and ${groups.at(-1)!}`;
+  return personal ? `It's on your Personal board, and ${who} can read it.` : `Only ${who} can read it.`;
 }

@@ -37,8 +37,8 @@ describe("error messages", () => {
   it("has words, or a deliberate silence, for every reason a push is refused", () => {
     const reasons = pushRejectionReasons();
     expect(reasons).toContain("duplicate_place");
-    // stale_key and place_not_on_master are re-sealed by the diary, never shown.
-    const shown = reasons.filter((r) => r !== "stale_key" && r !== "place_not_on_master");
+    // stale_key, place_not_on_master and opinion_on_master are re-sealed by the diary, never shown.
+    const shown = reasons.filter((r) => r !== "stale_key" && r !== "place_not_on_master" && r !== "opinion_on_master");
     expect(shown.filter((r) => !(r in TABLES.REJECTED))).toEqual([]);
     expect(syncRejectionMessage("deleted")).toBeNull();
     expect(syncRejectionMessage("something_new")).toMatch(/refused/);

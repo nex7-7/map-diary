@@ -21,6 +21,18 @@ import type { DiaryItem, DiaryStorage } from "./storage";
 /** The API takes at most this many envelopes or deletions per call. */
 const PUSH_BATCH = 100;
 
+/** Opinions go to Personal and groups; the master key keeps the catalogue and profiles only. */
+const OPINION_TYPES: ReadonlySet<EnvelopeType> = new Set<EnvelopeType>(["status", "tag_def", "tag", "comment"]);
+
+/**
+ * Where an opinion once posted to the old Public board goes: its other boards, plus the
+ * author's Personal board and every group they are in (who could read it before).
+ */
+export function offMaster(ids: readonly string[], masterId: string, personalId: string, boards: readonly BoardInfo[] | undefined): string[] {
+  const groups = (boards ?? []).filter((b) => b.kind === "group").map((b) => b.id);
+  return [...new Set([...ids.filter((id) => id !== masterId), personalId, ...groups])];
+}
+
 export type SyncPhase = "idle" | "syncing" | "offline" | "error";
 
 export interface SyncStatus {
@@ -134,6 +146,8 @@ export class Diary {
   private ringStale = false;
   /** Set when this device gained a board, so the next round pulls everything again to fetch its past items. */
   private rewind = false;
+  /** Whether this session has moved the account's old Public opinions to Personal and groups. */
+  private offMasterChecked = false;
 
   private current: DeviceState;
 
@@ -244,6 +258,7 @@ export class Diary {
       const known = this.device.boards;
       if (known) ids = ids.filter((id) => id === personal || known.some((b) => b.id === id));
       if (type === "private_place") ids = ids.filter((id) => id !== master?.id);
+      if (master && OPINION_TYPES.has(type) && ids.includes(master.id)) ids = offMaster(ids, master.id, personal, known);
       if (ids.length === 0) ids = [personal];
     }
     return ids.map((id) => {
@@ -425,6 +440,38 @@ export class Diary {
   }
 
   /**
+   * There is no Public board any more: the master key keeps the catalogue and profiles only.
+   * This account's opinions still posted there move to its Personal board and every group it
+   * is in, the closest to who could read them before. Only the author's devices can re-seal
+   * them, so each of its devices does this on sync; until then groups show them as before.
+   */
+  private async moveOpinionsOffMaster(): Promise<void> {
+    const master = masterBoardOf(this.device);
+    if (!master) return;
+    let moved = false;
+    for (const item of await this.storage.listItems()) {
+      if (!OPINION_TYPES.has(item.type) || item.authorId !== this.device.accountId || !item.boardIds.includes(master.id)) continue;
+      let boards: BoardKey[];
+      try {
+        boards = this.boardKeysFor(item.type, item.boardIds);
+      } catch {
+        continue;
+      }
+      await this.sealLocal(
+        { type: item.type, placeId: item.placeId, payload: item.payload, id: item.id },
+        boards,
+        item.createdAt,
+        Math.max(Date.now(), item.updatedAt + 1),
+      );
+      moved = true;
+    }
+    if (moved) {
+      this.emit();
+      this.again = true;
+    }
+  }
+
+  /**
    * The catalogue place that already has one of these normalised source links, if any. Asks
    * the Worker with keyed hashes, so it also finds places this device has not synced yet.
    * Returns null without the master board.
@@ -493,6 +540,11 @@ export class Diary {
       await this.pushDeletes();
       await this.pushEnvelopes();
       await this.pull();
+      if (!this.offMasterChecked) {
+        // Once a session, after a full pull, so every device's copy of the account's items is in.
+        await this.moveOpinionsOffMaster();
+        this.offMasterChecked = true;
+      }
       if (this.stale.length > 0) this.ringStale = true;
       await this.maintainBoards();
       if (this.rewind) {
@@ -533,7 +585,7 @@ export class Diary {
       const refused: RejectedWrite[] = [];
       for (const r of result.rejected) {
         // Ids only; never the content.
-        if ((r.reason === "stale_key" || r.reason === "place_not_on_master") && r.id !== null) {
+        if ((r.reason === "stale_key" || r.reason === "place_not_on_master" || r.reason === "opinion_on_master") && r.id !== null) {
           const sent = batch.find((e) => e.id === r.id);
           this.stale.push({ id: r.id, versions: new Map(sent?.boards.map((b) => [b.boardId, b.keyVersion]) ?? []) });
           continue;
