@@ -101,10 +101,10 @@ Places hold shared facts, people attach opinions to them, and every opinion is p
 
 - Nothing is visible outside the app. **There is no Public board** (since 2026-12-02): opinions go only to the Personal board and groups. The master key now holds only the shared place catalogue (facts), profiles (names and pictures) and the duplicate-link key; the Worker refuses any opinion sent to the master board (`opinion_on_master`).
 - A place is on my list only when I have a status opinion (Visited or Want to) on it. Tags and comments need a status first.
-- Each opinion picks its own boards, any mix of Personal and my groups. My Visited can be on both my groups while my comment on the same place stays Private.
+- Each opinion picks its own boards: Personal on its own (only I read it), or one or more of my groups. An opinion shared with a group is not also kept on Personal; I read it through the group. My Visited can be on both my groups while my comment on the same place stays Private.
 - One opinion can go to several boards, for example both my groups but not master.
 - A board only shows opinions from its own members.
-- **Old Public opinions:** each author's own device moves its old Public opinions to their Personal board plus every group they are in, on the first sync of a session (the server cannot, as it cannot read or sign them). Until then a group member's old Public opinion still shows on that group's board.
+- **Old Public opinions:** each author's own device moves its old Public opinions to every group they are in (Personal if they are in none), and takes Personal off any opinion that is also on a group, on the first sync of a session (the server cannot, as it cannot read or sign them). Until then a group member's old Public opinion still shows on that group's board.
 - **A group's list** is every place where some member has a status opinion on that group's board (or an old Public one not moved yet).
 - Anyone who can see a place can tag and comment on it, at a visibility no wider than their own access.
 - A tag opinion can only go to boards where its tag definition is also visible; the app warns and offers to widen the definition.

@@ -195,8 +195,8 @@ const BOARD_HINTS: Record<BoardChoice["kind"], string> = {
 };
 
 /**
- * Where an opinion goes: Personal and any of the person's groups, in any mix; Personal unless
- * the person picks otherwise. There is no Public board.
+ * Where an opinion goes: Personal on its own (only the person reads it), or one or more of their
+ * groups; Personal unless the person picks otherwise. There is no Public board.
  */
 export function BoardPicker({
   boards,
@@ -308,8 +308,7 @@ export function boardChoices(boards: readonly { id: string; kind: BoardChoice["k
 /** Who can read something posted to these boards, in one sentence. */
 export function readersHint(picked: readonly Pick<BoardChoice, "kind" | "name">[]): string {
   const groups = picked.filter((b) => b.kind === "group").map((b) => b.name);
-  const personal = picked.some((b) => b.kind === "personal");
   if (groups.length === 0) return BOARD_HINTS.personal;
   const who = groups.length === 1 ? groups[0]! : `${groups.slice(0, -1).join(", ")} and ${groups.at(-1)!}`;
-  return personal ? `It's on your Personal board, and ${who} can read it.` : `Only ${who} can read it.`;
+  return `Only ${who} can read it.`;
 }
