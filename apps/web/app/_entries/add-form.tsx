@@ -7,7 +7,7 @@ import { api, type Diary } from "@/lib/device";
 import { addOpinions, addPlace, findCataloguePlace, findLocalPlace } from "@/lib/entries/actions";
 import { buildFacts } from "@/lib/entries/facts";
 import { categoryStyle, STATUS_LABELS } from "@/lib/places/categories";
-import { branchOf, knownByName, nearestArea, outletAreas, statusOf } from "@/lib/places/chains";
+import { branchOf, knownPlaces, nearestArea, outletAreas, statusOf } from "@/lib/places/chains";
 import { ApiError } from "@map-diary/sync";
 import { userMessage } from "@/lib/errors";
 import { parseEntry, parseLink, type LinkSource, type ParsedEntry } from "@/lib/entries/parse-input";
@@ -122,12 +122,10 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
     () => (kind === "place" && location && name.trim() && !duplicate ? branchOf(items, { name, location }) : undefined),
     [items, kind, location, name, duplicate],
   );
-  // A name sent to be looked up may be a place already in the diary, maybe already on the list.
+  // A name sent to be looked up (typed, or read off a Zomato, District or Google link) may be a
+  // place already in the diary, maybe already on the list. Part of the name or a typo is enough.
   const known = useMemo(
-    () =>
-      findLater && !duplicate && name.trim()
-        ? (knownByName(items, name, diary.device.accountId) ?? (name.includes(",") ? knownByName(items, name.split(",")[0]!, diary.device.accountId) : undefined))
-        : undefined,
+    () => (findLater && !duplicate && name.trim() ? knownPlaces(items, name, diary.device.accountId) : []),
     [items, findLater, duplicate, name, diary.device.accountId],
   );
   const [joinBranch, setJoinBranch] = useState(true);
@@ -350,25 +348,37 @@ export function AddForm({ diary, initial, onSaved, onQueued, onCancel }: Props) 
             </div>
           </Slip>
         )}
-        {known && (
+        {known.length > 0 && (
           <Slip kicker="Already in your diary">
-            <p className={styles.slipline}>
-              <b>{known.name}</b>
-              {known.status ? ` · ${STATUS_LABELS[known.status]}` : " is on the map"}. Is it this one? If the lookup finds it, your notes go onto it anyway.
-            </p>
-            <div className={styles.slipactions}>
-              <button
-                type="button"
-                className={styles.textbutton}
-                disabled={saving}
-                onClick={() => void saveOnto(known.placeId, known.name)}
-              >
-                Yes, add my notes
-              </button>
-              <Link href={`/place#${known.placeId}`} className={styles.textbutton}>
-                Open it
-              </Link>
-            </div>
+            {known.length === 1 ? (
+              <p className={styles.slipline}>
+                <b>{known[0]!.name}</b>
+                {known[0]!.status ? ` · ${STATUS_LABELS[known[0]!.status]}` : " is on the map"}. Is it this one? If the lookup finds it, your notes go onto it anyway.
+              </p>
+            ) : (
+              <p className={styles.slipline}>Is it one of these? If the lookup finds it, your notes go onto it anyway.</p>
+            )}
+            {known.map((k) => (
+              <div key={k.placeId} className={styles.slipactions}>
+                {known.length > 1 && (
+                  <span className={styles.knownname}>
+                    <b>{k.name}</b>
+                    {k.status ? ` · ${STATUS_LABELS[k.status]}` : ""}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className={styles.textbutton}
+                  disabled={saving}
+                  onClick={() => void saveOnto(k.placeId, k.name)}
+                >
+                  {known.length > 1 ? "This one" : "Yes, add my notes"}
+                </button>
+                <Link href={`/place#${k.placeId}`} className={styles.textbutton}>
+                  Open it
+                </Link>
+              </div>
+            ))}
           </Slip>
         )}
         {match?.kind === "branch" && (

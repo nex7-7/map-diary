@@ -170,6 +170,30 @@ export function googlePlaceKey(raw: string): string | undefined {
   return id === 0n ? undefined : `g:${id.toString()}`;
 }
 
+/**
+ * The Zomato or District page a link is for, as one key, so the same restaurant's page counts
+ * as one link whether it was shared as /info, /order or the bare page, with or without the
+ * city or tracking bits. Read on the device; nothing is sent.
+ */
+export function listingKey(raw: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return undefined;
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
+  if (host === "zomato.com" || host.endsWith(".zomato.com")) {
+    const slug = zomatoSlug(url.pathname);
+    return slug && slug.length >= 3 && !/^(restaurants|delivery|dine-out|nightlife|collections|events|order|info)$/i.test(slug) ? `z:${slug.toLowerCase()}` : undefined;
+  }
+  if (host === "district.in" || host.endsWith(".district.in")) {
+    const slug = lastSlug(url.pathname);
+    return slug && slug.length >= 3 ? `d:${slug.toLowerCase()}` : undefined;
+  }
+  return undefined;
+}
+
 function parseGeoUri(raw: string): Pick<ParsedEntry, "name" | "location"> {
   // geo:19.07,72.87?q=19.07,72.87(Name)  or  geo:0,0?q=Some+Place
   const body = raw.slice(4);

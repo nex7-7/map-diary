@@ -6,7 +6,7 @@ import { cleanDisplayName, readAvatar, readPayload, type AvatarPayload, type Com
 import type { Status } from "../places/types";
 import { nextStatusPayload } from "../places/visited";
 import { oneEmoji } from "./emoji";
-import { googlePlaceKey, normaliseLink } from "./parse-input";
+import { googlePlaceKey, listingKey, normaliseLink } from "./parse-input";
 
 /**
  * Writes for the Add sheet and the place page, over the device's diary. Each opinion goes to
@@ -132,10 +132,15 @@ export async function findCataloguePlace(w: DiaryWriter, links: readonly string[
 export function findDuplicate(items: readonly StoredItem[], link: string): StoredItem | undefined {
   const key = normaliseLink(link);
   const google = googlePlaceKey(link);
+  const listing = listingKey(link);
   return items.find((i) => {
     if (i.type !== "place" && i.type !== "private_place") return false;
     const p = readPayload(i.type, i.payload);
-    return p?.sourceLinks.some((l) => normaliseLink(l) === key || (google !== undefined && googlePlaceKey(l) === google)) ?? false;
+    return (
+      p?.sourceLinks.some(
+        (l) => normaliseLink(l) === key || (google !== undefined && googlePlaceKey(l) === google) || (listing !== undefined && listingKey(l) === listing),
+      ) ?? false
+    );
   });
 }
 

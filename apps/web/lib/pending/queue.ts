@@ -506,10 +506,15 @@ export class PendingQueue {
 export function knownForItem(items: readonly StoredItem[], item: PendingItem, accountId: string): KnownPlace | undefined {
   // A new location of a chain is not the chain itself, whose name it carries.
   if (item.draft.refreshPlaceId || item.draft.outletOf) return undefined;
-  const names = [item.draft.label, item.draft.expandedUrl ? parseLink(item.draft.expandedUrl).name : undefined];
+  const names = [
+    item.draft.label,
+    item.draft.expandedUrl ? parseLink(item.draft.expandedUrl).name : undefined,
+    // A Zomato or District link names the place (and its area) in the page's address.
+    item.draft.link ? parseLink(item.draft.link).name : undefined,
+  ];
   for (const name of names) {
     if (!name || /^https?:/i.test(name)) continue;
-    const found = knownByName(items, name, accountId) ?? (name.includes(",") ? knownByName(items, name.split(",")[0]!, accountId) : undefined);
+    const found = knownByName(items, name, accountId);
     if (found) return found;
   }
   return undefined;
