@@ -1,6 +1,7 @@
 import { normaliseChainName } from "@map-diary/crypto";
 import { distanceMetres } from "./filter";
 import type { StoredItem } from "./items-source";
+import { nameMatch, nameTokens } from "./match";
 import { mergeTargets, resolvePlace, withMerged } from "./merges";
 import { readPayload, type PlacePayload } from "./payloads";
 import type { LngLat, Opinion, Outlet, PlaceChain, PlaceView, Status } from "./types";
@@ -84,7 +85,7 @@ export function branchOf(items: readonly StoredItem[], place: { name: string; lo
     const chain = chains.get(i.id);
     if (branchKey(facts.name) === key || (chain && branchKey(chain.name) === key)) same.push({ id: i.id, facts });
   }
-  const here = same.find((s) => distanceMetres(s.facts.location, place.location) < SAME_PLACE_M);
+  const here = same.find((s) => distanceMetres(s.facts.location, place.location) < SAME_PLACE_M) ?? nearbyByName(items, place, chains, targets);
   if (here) return { kind: "same", placeId: here.id, name: here.facts.name };
   // Prefer one already in a chain, so every branch joins the same one.
   const first = same.find((s) => chains.has(s.id)) ?? same[0];
@@ -96,6 +97,30 @@ export function branchOf(items: readonly StoredItem[], place: { name: string; lo
     placeId: first.id,
     ...(area ? { area } : {}),
   };
+}
+
+/**
+ * A place right here whose name loosely matches ("East 7th Pizza & Deli" for "East 7th -
+ * Pizza and Deli"): this close, it is the same place, not a new one.
+ */
+function nearbyByName(
+  items: readonly StoredItem[],
+  place: { name: string; location: LngLat },
+  chains: Map<string, PlaceChain>,
+  targets: ReadonlyMap<string, string>,
+): { id: string; facts: PlacePayload } | undefined {
+  let found: { id: string; facts: PlacePayload; score: number } | undefined;
+  for (const i of items) {
+    if (i.type !== "place" || targets.has(i.id)) continue;
+    const facts = readPayload("place", i.payload);
+    if (!facts || distanceMetres(facts.location, place.location) >= SAME_PLACE_M) continue;
+    const chain = chains.get(i.id);
+    const scores = [nameMatch(place.name, facts.name), chain ? nameMatch(place.name, chain.name) : null].filter((s): s is number => s !== null);
+    if (scores.length === 0) continue;
+    const score = Math.min(...scores);
+    if (!found || score < found.score) found = { id: i.id, facts, score };
+  }
+  return found;
 }
 
 /**
@@ -131,28 +156,52 @@ export interface KnownPlace {
 }
 
 /**
- * The place a typed name already stands for in the diary (a catalogue place, an outlet of a
- * chain of that name, or one of this person's dropped pins), so the Add sheet can say so
- * before the name is sent to be looked up. One on this person's list wins.
+ * The places a typed name may already stand for in the diary (catalogue places, chains, and
+ * this person's dropped pins), best first, so the Add sheet and the Inbox can ask "Is it this
+ * one?" before the name is sent to be looked up. The match is loose: part of the name, a small
+ * typo, or the name with an area after it (as read off a Zomato or District link) all count.
+ * A chain shows once. Among equally good matches, one on this person's list comes first.
  */
-export function knownByName(items: readonly StoredItem[], name: string, accountId: string): KnownPlace | undefined {
+export function knownPlaces(items: readonly StoredItem[], name: string, accountId: string, limit = 3): KnownPlace[] {
+  if (!name.trim()) return [];
+  // Google's "Name, address" reads as the name before the comma, too.
+  const head = name.split(",")[0]!.trim();
+  const queries = head && head !== name.trim() ? [name, head] : [name];
   const key = branchKey(name);
-  if (!key) return undefined;
+  const headKey = branchKey(head);
   const chains = chainsOf(items);
   const targets = mergeTargets(items);
-  let found: KnownPlace | undefined;
+  const best = new Map<string, KnownPlace & { score: number }>();
   for (const i of items) {
     if ((i.type !== "place" && i.type !== "private_place") || targets.has(i.id)) continue;
     if (i.type === "private_place" && i.authorId !== accountId) continue;
     const facts = readPayload(i.type, i.payload);
     if (!facts) continue;
     const chain = chains.get(i.id);
-    if (branchKey(facts.name) !== key && !(chain && branchKey(chain.name) === key)) continue;
+    const area = nameTokens(facts.address ?? "");
+    const exact = [key, headKey].some((k) => k !== "" && (branchKey(facts.name) === k || (chain !== undefined && branchKey(chain.name) === k)));
+    const scores = exact
+      ? [0]
+      : queries.flatMap((q) => [nameMatch(q, facts.name, area), nameMatch(q, branchKey(facts.name), area), chain ? nameMatch(q, chain.name, area) : null]).filter(
+          (s): s is number => s !== null,
+        );
+    if (scores.length === 0) continue;
+    const score = Math.min(...scores);
+    const group = chain?.id ?? i.id;
     const status = statusOf(items, i.id, accountId);
-    if (status) return { placeId: i.id, name: chain?.name ?? facts.name, status };
-    found ??= { placeId: i.id, name: chain?.name ?? facts.name };
+    const seen = best.get(group);
+    if (seen && (seen.score < score || (seen.score === score && (seen.status || !status)))) continue;
+    best.set(group, { placeId: i.id, name: chain?.name ?? facts.name, ...(status ? { status } : {}), score });
   }
-  return found;
+  return [...best.values()]
+    .sort((a, b) => a.score - b.score || Number(!!b.status) - Number(!!a.status) || a.name.localeCompare(b.name))
+    .slice(0, limit)
+    .map(({ score: _, ...known }) => known);
+}
+
+/** The best place a typed name may already stand for in the diary. See `knownPlaces`. */
+export function knownByName(items: readonly StoredItem[], name: string, accountId: string): KnownPlace | undefined {
+  return knownPlaces(items, name, accountId, 1)[0];
 }
 
 /** Every outlet of the place's chain, itself included; just the place when it is not a chain. */
