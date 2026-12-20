@@ -70,6 +70,9 @@ function You({ diary }: { diary: Diary }) {
   // Personal and groups: the master board holds the shared places, not opinions.
   const boardCount = snapshot.boards.filter((b) => b.kind !== "master").length;
   const avatar = mine?.avatar;
+  // The first six stamps show by default; "All N" opens the whole collection here.
+  const [allStamps, setAllStamps] = useState(false);
+  const stamps = allStamps ? visited : visited.slice(0, 6);
 
   const contents: { href: string; title: string; value: string }[] = [
     { href: "/boards", title: "Boards", value: String(boardCount || (groups ? groups.length + 1 : "")) },
@@ -136,18 +139,18 @@ function You({ diary }: { diary: Diary }) {
             Stamp <i>collection</i>
           </h2>
           {visited.length > 6 && (
-            <Link href="/?view=list" className="sketch-link text-[13px] font-semibold">
-              All {visited.length}
-            </Link>
+            <button type="button" onClick={() => setAllStamps((v) => !v)} aria-expanded={allStamps} className="sketch-link text-[13px] font-semibold">
+              {allStamps ? "Show fewer" : `All ${visited.length}`}
+            </button>
           )}
         </div>
         {visited.length === 0 ? (
           <p className={y.empty}>No stamps yet. Mark a place Visited and its seal lands here.</p>
         ) : (
           <div className={y.stamps}>
-            {visited.slice(0, 6).map(({ l, at }, i) => (
+            {stamps.map(({ l, at }, i) => (
               <Link key={l.place.id} href={`/place#${encodeURIComponent(l.place.id)}`} className="flex flex-col items-center gap-1.5 text-center text-ink no-underline">
-                <span className="seal slam size-[72px]" style={{ "--r": STAMP_TILTS[i], animationDelay: `${400 + i * 90}ms` } as CSSProperties} role="img" aria-label={`Visited ${sealDate(at)}`}>
+                <span className="seal slam size-[72px]" style={{ "--r": STAMP_TILTS[i % STAMP_TILTS.length], animationDelay: `${i < 6 ? 400 + i * 90 : 0}ms` } as CSSProperties} role="img" aria-label={`Visited ${sealDate(at)}`}>
                   <SealFace date={sealDate(at)} size={72} />
                 </span>
                 <span className="text-[11.5px] leading-tight font-semibold">{l.place.name}</span>
