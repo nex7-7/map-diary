@@ -80,8 +80,9 @@ function SwipeRow({
   const style = categoryStyle(place.category);
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const [dx, setDx] = useState(0);
-  const visitedByMe = mine && status === "visited";
-  const myStatus = place.opinions.find((o) => o.kind === "status" && o.authorId === snapshot.me.id);
+  // The seal is the owner's own, even when the filters list the place for a friend's status.
+  const { myStatus } = item;
+  const visitedByMe = myStatus?.status === "visited";
 
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse") return;
@@ -141,7 +142,7 @@ function SwipeRow({
           onOpen={() => onSelect(place.id)}
           action={
             visitedByMe ? (
-              <Seal date={sealDate(myStatus?.kind === "status" ? visitedOn(myStatus) : item.addedAt)} tilt={TILTS[index % TILTS.length] ?? "-8deg"} />
+              <Seal date={sealDate(myStatus ? visitedOn(myStatus) : item.addedAt)} tilt={TILTS[index % TILTS.length] ?? "-8deg"} />
             ) : (
               <MarkVisited placeName={place.name} onClick={() => onSetStatus(place.id, "visited")} />
             )
