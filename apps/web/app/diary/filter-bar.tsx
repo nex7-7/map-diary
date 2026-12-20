@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { BUILTIN_CATEGORIES, type Category, type DiarySnapshot, type Status } from "@/lib/places/types";
 import { categoryStyle, STATUS_LABELS } from "@/lib/places/categories";
-import { authorsOf, EMPTY_FILTERS, type PlaceFilters } from "@/lib/places/filter";
+import { authorsOf, cuisineFilterShown, EMPTY_FILTERS, withCategories, type PlaceFilters } from "@/lib/places/filter";
 import { ChipRow, FilterChip, Icon, StatusDot } from "@/lib/ui";
 
 interface Props {
@@ -74,7 +74,7 @@ export function QuickChips({ snapshot, filters, onChange }: Props) {
     <ChipRow label="Status and category">
       <StatusChipsRow filters={filters} set={set} />
       {categoriesOf(snapshot).map((c) => (
-        <FilterChip key={c} on={filters.categories.includes(c)} onClick={() => set({ categories: toggle(filters.categories, c) })}>
+        <FilterChip key={c} on={filters.categories.includes(c)} onClick={() => onChange(withCategories(filters, toggle(filters.categories, c)))}>
           <Icon name={categoryStyle(c).glyph} size="s" />
           {categoryStyle(c).label}
         </FilterChip>
@@ -114,9 +114,16 @@ export function FilterPanel({ snapshot, cuisines, filters, onChange }: Props & {
       <Group legend="Status">
         <StatusChipsRow filters={filters} set={set} />
       </Group>
+      <Group legend="Added by">
+        {authorsOf(snapshot, filters.authorIds).map((p) => (
+          <FilterChip key={p.id} on={filters.authorIds.includes(p.id)} onClick={() => set({ authorIds: toggle(filters.authorIds, p.id) })}>
+            {p.id === snapshot.me.id ? "Me" : p.name}
+          </FilterChip>
+        ))}
+      </Group>
       <Group legend="Category">
         {categoriesOf(snapshot).map((c) => (
-          <FilterChip key={c} on={filters.categories.includes(c)} onClick={() => set({ categories: toggle(filters.categories, c) })}>
+          <FilterChip key={c} on={filters.categories.includes(c)} onClick={() => onChange(withCategories(filters, toggle(filters.categories, c)))}>
             <Icon name={categoryStyle(c).glyph} size="s" />
             {categoryStyle(c).label}
           </FilterChip>
@@ -130,7 +137,7 @@ export function FilterPanel({ snapshot, cuisines, filters, onChange }: Props & {
           </FilterChip>
         ))}
       </Group>
-      {cuisines.length > 0 && (
+      {cuisines.length > 0 && cuisineFilterShown(filters.categories) && (
         <Group legend="Cuisine">
           {cuisines.map((c) => (
             <FilterChip key={c} on={filters.cuisines.includes(c)} onClick={() => set({ cuisines: toggle(filters.cuisines, c) })}>
@@ -139,13 +146,6 @@ export function FilterPanel({ snapshot, cuisines, filters, onChange }: Props & {
           ))}
         </Group>
       )}
-      <Group legend="Added by">
-        {authorsOf(snapshot, filters.authorIds).map((p) => (
-          <FilterChip key={p.id} on={filters.authorIds.includes(p.id)} onClick={() => set({ authorIds: toggle(filters.authorIds, p.id) })}>
-            {p.id === snapshot.me.id ? "Me" : p.name}
-          </FilterChip>
-        ))}
-      </Group>
       <Group legend="Signature dish up to">
         {PRICE_STEPS.map((max) => (
           <FilterChip key={max} on={filters.maxPriceInr === max} onClick={() => set({ maxPriceInr: filters.maxPriceInr === max ? null : max })}>

@@ -1,4 +1,5 @@
 import { CUISINE_LABELS, OTHER_CUISINE, cuisineLabels } from "@map-diary/crypto";
+import { isFood } from "../entries/facts";
 import { visitedOutlets } from "./visited";
 import type { Category, DiarySnapshot, LngLat, Person, PlaceView, Status, StatusOpinion } from "./types";
 
@@ -14,7 +15,7 @@ export interface PlaceFilters {
   cuisines: string[];
   /** Upper bound on the signature-dish price; places without one are dropped when set. */
   maxPriceInr: number | null;
-  /** Whose status opinions count; empty means anyone's. */
+  /** Whose status and tag opinions count; empty means anyone's. With a tag picked, only these people's tags count. */
   authorIds: string[];
 }
 
@@ -52,12 +53,28 @@ export interface ListedPlace {
   visitedOutlets?: ReadonlySet<string>;
 }
 
+/**
+ * The cuisine filter applies only with no category picked, or with at least one food category
+ * (the five with a wallet bleeder) picked; otherwise the picker hides it and it is ignored.
+ */
+export function cuisineFilterShown(categories: readonly Category[]): boolean {
+  return categories.length === 0 || categories.some(isFood);
+}
+
+/** Sets the categories, dropping any cuisine pick the new categories hide. */
+export function withCategories(filters: PlaceFilters, categories: Category[]): PlaceFilters {
+  return { ...filters, categories, cuisines: cuisineFilterShown(categories) ? filters.cuisines : [] };
+}
+
 const overlaps = (selected: readonly string[], values: readonly string[]) =>
   selected.length === 0 || values.some((v) => selected.includes(v));
 
 /**
  * Applies the filters. A place is listed only when some status opinion passes
  * the board, status and author filters: tags and comments alone never list it.
+ * "Added by" scopes both: the status must be one of theirs, and a picked tag must have been put
+ * on the place by one of them. Cuisine never drops a place of a picked non-food category, so
+ * Restaurant + Beach + Chinese lists Chinese restaurants and every beach.
  */
 export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters, meId: string, here?: LngLat): ListedPlace[] {
   const query = normalise(filters.query);
@@ -65,7 +82,8 @@ export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters
 
   for (const place of places) {
     if (filters.categories.length > 0 && !filters.categories.includes(place.category)) continue;
-    if (filters.cuisines.length > 0 && !cuisineLabels(place.cuisine).some((l) => filters.cuisines.includes(l))) continue;
+    const cuisineApplies = filters.cuisines.length > 0 && cuisineFilterShown(filters.categories) && (filters.categories.length === 0 || isFood(place.category));
+    if (cuisineApplies && !cuisineLabels(place.cuisine).some((l) => filters.cuisines.includes(l))) continue;
     if (filters.maxPriceInr !== null && (place.signatureDish === undefined || place.signatureDish.priceInr > filters.maxPriceInr)) continue;
     const rank = query ? searchRank(place, query) : undefined;
     if (rank === null) continue;
@@ -81,7 +99,11 @@ export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters
 
     if (filters.tagIds.length > 0) {
       const tagged = place.opinions.some(
-        (o) => o.kind === "tag" && filters.tagIds.includes(o.tagId) && overlaps(filters.boards, o.shownOn),
+        (o) =>
+          o.kind === "tag" &&
+          filters.tagIds.includes(o.tagId) &&
+          overlaps(filters.boards, o.shownOn) &&
+          (filters.authorIds.length === 0 || filters.authorIds.includes(o.authorId)),
       );
       if (!tagged) continue;
     }
