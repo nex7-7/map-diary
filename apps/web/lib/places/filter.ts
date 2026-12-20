@@ -1,3 +1,4 @@
+import { CUISINE_LABELS, OTHER_CUISINE, cuisineLabels } from "@map-diary/crypto";
 import { visitedOutlets } from "./visited";
 import type { Category, DiarySnapshot, LngLat, Person, PlaceView, Status, StatusOpinion } from "./types";
 
@@ -9,6 +10,7 @@ export interface PlaceFilters {
   statuses: Status[];
   categories: Category[];
   tagIds: string[];
+  /** Cuisine labels (see `cuisineLabels`), not the free cuisine text. */
   cuisines: string[];
   /** Upper bound on the signature-dish price; places without one are dropped when set. */
   maxPriceInr: number | null;
@@ -63,7 +65,7 @@ export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters
 
   for (const place of places) {
     if (filters.categories.length > 0 && !filters.categories.includes(place.category)) continue;
-    if (filters.cuisines.length > 0 && (place.cuisine === undefined || !filters.cuisines.includes(place.cuisine))) continue;
+    if (filters.cuisines.length > 0 && !cuisineLabels(place.cuisine).some((l) => filters.cuisines.includes(l))) continue;
     if (filters.maxPriceInr !== null && (place.signatureDish === undefined || place.signatureDish.priceInr > filters.maxPriceInr)) continue;
     const rank = query ? searchRank(place, query) : undefined;
     if (rank === null) continue;
@@ -178,9 +180,10 @@ export function formatDistance(m: number): string {
   return `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`;
 }
 
-/** Distinct cuisines across places, for the filter picker. */
+/** The cuisine labels some place carries, in the fixed label order with Other last, for the filter picker. */
 export function cuisinesOf(places: readonly PlaceView[]): string[] {
-  return [...new Set(places.flatMap((p) => (p.cuisine ? [p.cuisine] : [])))].sort();
+  const present = new Set<string>(places.flatMap((p) => cuisineLabels(p.cuisine)));
+  return [...CUISINE_LABELS, OTHER_CUISINE].filter((l) => present.has(l));
 }
 
 /**

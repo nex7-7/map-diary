@@ -17,7 +17,7 @@ import { MAX_DECRYPTS, Reader, wipeSession, type ClaudeSession, type Item } from
 import { OPEN_THE_APP, WriteRefused, boardsOutOfReach, findByLinks, removeItems, writeItems } from "./assistant-write";
 import { fail, isId, isObject, type JsonObject } from "./http";
 import { answerRpc, toolText, type McpServer, type ToolResult } from "./mcp-rpc";
-import { DISH_RULES_TEXT, PROBLEMS, signatureDishSchema } from "./mcp";
+import { CUISINE_TEXT, DISH_RULES_TEXT, PROBLEMS, signatureDishSchema } from "./mcp";
 
 /**
  * The Claude assistant's own MCP server: the owner's `claude` device, unlocked per call with
@@ -151,7 +151,7 @@ const TOOLS = [
         category: { type: "string", enum: [...RESOLVER_CATEGORIES] },
         location: cityLocation,
         address: { type: "string", maxLength: 300 },
-        cuisine: { type: "string", maxLength: 100 },
+        cuisine: { type: "string", maxLength: 100, description: CUISINE_TEXT },
         signatureDish: signatureDishSchema,
         sourceLinks: { type: "array", items: { type: "string", pattern: "^https://" }, maxItems: 5 },
         status: statusSchema,

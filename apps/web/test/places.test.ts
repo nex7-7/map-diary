@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distanceMetres, EMPTY_FILTERS, filterPlaces, formatDistance, sortPlaces, type PlaceFilters } from "../lib/places/filter";
+import { cuisinesOf, distanceMetres, EMPTY_FILTERS, filterPlaces, formatDistance, sortPlaces, type PlaceFilters } from "../lib/places/filter";
 import { fixtureSnapshot } from "../lib/places/fixtures";
 import { createFixtureSource } from "../lib/places/source";
 import type { PlaceView } from "../lib/places/types";
@@ -41,7 +41,9 @@ describe("filterPlaces", () => {
 
   it("filters by status, author, category, cuisine and tag", () => {
     expect(ids(filter({ statuses: ["visited"], authorIds: [me.id], categories: ["beach"] }))).toEqual(["p-chowpatty"]);
-    expect(ids(filter({ cuisines: ["Irani"] }))).toEqual(["p-kyani"]);
+    expect(ids(filter({ cuisines: ["Café & bakery"] }))).toEqual(["p-kyani"]);
+    expect(ids(filter({ cuisines: ["Regional Indian", "Café & bakery"] })).sort()).toEqual(["p-aaswad", "p-britannia", "p-kyani", "p-swati"]);
+    expect(cuisinesOf(places).slice(0, 3)).toEqual(["North Indian & Mughlai", "South Indian", "Regional Indian"]);
     expect(ids(filter({ tagIds: ["t-spicy"] })).sort()).toEqual(["p-aaswad", "p-bademiya"]);
     // A tag counts on a board only where it is shown: Kabir's and my Public tags show on the college board.
     expect(ids(filter({ tagIds: ["t-spicy"], boards: ["group:college"] })).sort()).toEqual(["p-aaswad", "p-bademiya"]);

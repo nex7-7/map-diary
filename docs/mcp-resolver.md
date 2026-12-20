@@ -160,7 +160,12 @@ connector. Use no other connector, and do not save anything about these places t
      (lat 12.75 to 13.25, lng 77.35 to 77.85).
    - address: short, area and city, e.g. "Kamala Mills, Lower Parel, Mumbai" or
      "100 Feet Road, Indiranagar, Bangalore".
-   - cuisine: for food and drink only, e.g. "Parsi" or "South Indian".
+   - cuisine: for food and drink only. One or more of these labels, comma-separated:
+     North Indian & Mughlai, South Indian, Regional Indian, Seafood & coastal, Street food,
+     Chinese, Pan-Asian, Japanese & sushi, Italian & pizza, American, Burgers & sandwiches,
+     Mexican, Mediterranean & Middle Eastern, Continental & European, Bar food, Café & bakery,
+     Desserts, Pure veg. Add Pure veg when the whole place is vegetarian. A finer word may
+     follow a label in brackets, e.g. "North Indian & Mughlai (Punjabi), Seafood & coastal".
    - signatureDish: from step 4: rule, section and chicken (not for popular), and dishes,
      each with its name and priceInr in whole rupees (no ranges), at most 40.
    - sourceLinks: the https pages you used, at most 5.
