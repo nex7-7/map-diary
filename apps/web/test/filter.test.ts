@@ -102,6 +102,14 @@ describe("cuisine filter and categories", () => {
     expect(withCategories({ ...EMPTY_FILTERS, cuisines: ["Chinese"] }, ["restaurant", "beach"]).cuisines).toEqual(["Chinese"]);
   });
 
+  it("drops and ignores the price pick with only non-food categories", () => {
+    expect(withCategories({ ...EMPTY_FILTERS, maxPriceInr: 500 }, ["beach"]).maxPriceInr).toBeNull();
+    expect(withCategories({ ...EMPTY_FILTERS, maxPriceInr: 500 }, ["desserts"]).maxPriceInr).toBe(500);
+    expect(ids({ categories: ["beach"], maxPriceInr: 500 })).toEqual(["beach"]);
+    // Restaurants without a price drop out; the picked beach stays.
+    expect(ids({ categories: ["restaurant", "beach"], maxPriceInr: 500 })).toEqual(["beach"]);
+  });
+
   it("ignores a cuisine pick with only non-food categories", () => {
     expect(ids({ categories: ["beach"], cuisines: ["Chinese"] })).toEqual(["beach"]);
   });

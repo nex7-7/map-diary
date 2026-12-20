@@ -157,7 +157,7 @@ Adding saves instantly on the device; everything slow happens afterwards.
 
 **Manage**
 
-- **Map:** pins styled by status and category, filters for status, author (Added by), category, tag, cuisine, board and signature-dish price. Added by scopes both status and tags: with a person and a tag picked, only places where that person put the tag show. Cuisine shows only with no category or at least one food category picked.
+- **Map:** pins styled by status and category, filters for status, author (Added by), category, tag, cuisine, board and signature-dish price. Added by scopes both status and tags: with a person and a tag picked, only places where that person put the tag show. Cuisine and signature-dish price show only with no category or at least one food category picked, and never drop a place of a picked non-food category.
 - **List:** the same filters, sorted by distance, date added or price; swipe to mark visited.
 - **Inbox:** pending resolutions, results that need a choice between matches, and new items from friends.
 - **Place page:** all visible tags and comments with author and board badge, links, and Open in Google Maps.
