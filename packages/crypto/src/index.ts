@@ -84,6 +84,15 @@ export {
   type Bounds,
 } from "./cities";
 export {
+  CUISINE_LABELS,
+  CUISINE_LABELS_TEXT,
+  OTHER_CUISINE,
+  cuisineLabels,
+  isCuisineFilterLabel,
+  type CuisineLabel,
+  type CuisineFilterLabel,
+} from "./cuisines";
+export {
   RESOLVER_RESULT_VERSION,
   RESOLVER_CATEGORIES,
   FOOD_CATEGORIES,

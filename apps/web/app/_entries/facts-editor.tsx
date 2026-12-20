@@ -1,5 +1,6 @@
 "use client";
 
+import { cuisineLabels } from "@map-diary/crypto";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { buildFacts, formFromFacts, isFood, type FactsForm } from "@/lib/entries/facts";
@@ -72,6 +73,7 @@ export function FactsEditor({ facts, start, onSave, onCancel, chainFor }: Props)
       </Field>
       <Field label="Cuisine">
         <input className={styles.input} value={form.cuisine} onChange={(e) => set({ cuisine: e.target.value })} placeholder="Optional" />
+        {form.cuisine.trim() !== "" && <span className={styles.note}>Filters list it under {cuisineLabels(form.cuisine).join(", ")}</span>}
       </Field>
       {isFood(form.category) && (
         <div className={styles.section}>

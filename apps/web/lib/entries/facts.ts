@@ -50,7 +50,7 @@ export function buildFacts(form: FactsForm, chainFor?: (name: string) => PlaceCh
     sourceLinks: [...new Set(form.sourceLinks.map((l) => l.trim()).filter((l) => /^https?:\/\//i.test(l)))],
   };
   if (form.address.trim()) facts.address = form.address.trim().slice(0, 200);
-  if (form.cuisine.trim()) facts.cuisine = form.cuisine.trim().slice(0, 60);
+  if (form.cuisine.trim()) facts.cuisine = form.cuisine.trim().slice(0, 100);
 
   const dish = form.dishName.trim();
   const price = form.dishPrice.trim().replace(/[₹,\s]/g, "");

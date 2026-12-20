@@ -10,6 +10,7 @@ import {
   CITIES,
   citiesBoxText,
   RESOLVER_CATEGORIES,
+  CUISINE_LABELS_TEXT,
   type ResolutionProblem,
 } from "@map-diary/crypto";
 import { readBody, type SignedEnv } from "./auth";
@@ -40,6 +41,11 @@ const [WEST, SOUTH, EAST, NORTH] = ALL_CITIES_BOUNDS;
 export const FOOD_LIST = `${FOOD_CATEGORIES.slice(0, -1).join(", ")} and ${FOOD_CATEGORIES.at(-1)}`;
 
 /** How the wallet bleeder (signatureDish) is picked, for the resolver's and the assistant's instructions. */
+/** How to write a place's cuisine, so the app's fixed filter labels pick it up. */
+export const CUISINE_TEXT =
+  `Food and drink places only. One or more of these labels, comma-separated: ${CUISINE_LABELS_TEXT}. ` +
+  `Add Pure veg when the whole place is vegetarian. A finer word may follow a label in brackets, e.g. "North Indian & Mughlai (Punjabi), Seafood & coastal".`;
+
 export const DISH_RULES_TEXT = `The signatureDish (wallet bleeder) is only for ${FOOD_LIST}, read off the place's \
 current menu, whole rupees for one serving. Pick the category first: restaurant is a multi-course place (appetizers \
 and mains, or small and large plates); one-hit-wonder is a place focused on one item (burgers, pasta, ramen, pizza, \
@@ -111,7 +117,7 @@ const candidateSchema = {
       additionalProperties: false,
     },
     address: { type: "string", maxLength: 300 },
-    cuisine: { type: "string", maxLength: 100, description: "Food and drink places only, e.g. Parsi, South Indian." },
+    cuisine: { type: "string", maxLength: 100, description: CUISINE_TEXT },
     signatureDish: signatureDishSchema,
     sourceLinks: {
       type: "array",
