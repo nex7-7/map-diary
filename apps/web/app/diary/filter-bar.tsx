@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { BUILTIN_CATEGORIES, type Category, type DiarySnapshot, type Status } from "@/lib/places/types";
 import { categoryStyle, STATUS_LABELS } from "@/lib/places/categories";
-import { authorsOf, cuisineFilterShown, EMPTY_FILTERS, withCategories, type PlaceFilters } from "@/lib/places/filter";
+import { authorsOf, foodFiltersShown, EMPTY_FILTERS, withCategories, type PlaceFilters } from "@/lib/places/filter";
 import { ChipRow, FilterChip, Icon, StatusDot } from "@/lib/ui";
 
 interface Props {
@@ -137,7 +137,7 @@ export function FilterPanel({ snapshot, cuisines, filters, onChange }: Props & {
           </FilterChip>
         ))}
       </Group>
-      {cuisines.length > 0 && cuisineFilterShown(filters.categories) && (
+      {cuisines.length > 0 && foodFiltersShown(filters.categories) && (
         <Group legend="Cuisine">
           {cuisines.map((c) => (
             <FilterChip key={c} on={filters.cuisines.includes(c)} onClick={() => set({ cuisines: toggle(filters.cuisines, c) })}>
@@ -146,27 +146,29 @@ export function FilterPanel({ snapshot, cuisines, filters, onChange }: Props & {
           ))}
         </Group>
       )}
-      <Group legend="Signature dish up to">
-        {PRICE_STEPS.map((max) => (
-          <FilterChip key={max} on={filters.maxPriceInr === max} onClick={() => set({ maxPriceInr: filters.maxPriceInr === max ? null : max })}>
-            ₹{max.toLocaleString("en-IN")}
-          </FilterChip>
-        ))}
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          step={50}
-          className="chip soft w-[7.5em]"
-          aria-label="Signature dish up to, in rupees"
-          placeholder="₹ other"
-          value={filters.maxPriceInr !== null && !PRICE_STEPS.includes(filters.maxPriceInr) ? filters.maxPriceInr : ""}
-          onChange={(e) => {
-            const n = Number(e.target.value);
-            set({ maxPriceInr: e.target.value && Number.isFinite(n) && n >= 0 ? Math.round(n) : null });
-          }}
-        />
-      </Group>
+      {foodFiltersShown(filters.categories) && (
+        <Group legend="Signature dish up to">
+          {PRICE_STEPS.map((max) => (
+            <FilterChip key={max} on={filters.maxPriceInr === max} onClick={() => set({ maxPriceInr: filters.maxPriceInr === max ? null : max })}>
+              ₹{max.toLocaleString("en-IN")}
+            </FilterChip>
+          ))}
+          <input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            step={50}
+            className="chip soft w-[7.5em]"
+            aria-label="Signature dish up to, in rupees"
+            placeholder="₹ other"
+            value={filters.maxPriceInr !== null && !PRICE_STEPS.includes(filters.maxPriceInr) ? filters.maxPriceInr : ""}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              set({ maxPriceInr: e.target.value && Number.isFinite(n) && n >= 0 ? Math.round(n) : null });
+            }}
+          />
+        </Group>
+      )}
       {active && (
         <div>
           <button

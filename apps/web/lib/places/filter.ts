@@ -54,16 +54,18 @@ export interface ListedPlace {
 }
 
 /**
- * The cuisine filter applies only with no category picked, or with at least one food category
- * (the five with a wallet bleeder) picked; otherwise the picker hides it and it is ignored.
+ * The food-only filters (cuisine and signature-dish price) apply only with no category picked, or
+ * with at least one food category (the five with a wallet bleeder) picked; otherwise the picker
+ * hides them and they are ignored.
  */
-export function cuisineFilterShown(categories: readonly Category[]): boolean {
+export function foodFiltersShown(categories: readonly Category[]): boolean {
   return categories.length === 0 || categories.some(isFood);
 }
 
-/** Sets the categories, dropping any cuisine pick the new categories hide. */
+/** Sets the categories, dropping any cuisine or price pick the new categories hide. */
 export function withCategories(filters: PlaceFilters, categories: Category[]): PlaceFilters {
-  return { ...filters, categories, cuisines: cuisineFilterShown(categories) ? filters.cuisines : [] };
+  const shown = foodFiltersShown(categories);
+  return { ...filters, categories, cuisines: shown ? filters.cuisines : [], maxPriceInr: shown ? filters.maxPriceInr : null };
 }
 
 const overlaps = (selected: readonly string[], values: readonly string[]) =>
@@ -73,8 +75,8 @@ const overlaps = (selected: readonly string[], values: readonly string[]) =>
  * Applies the filters. A place is listed only when some status opinion passes
  * the board, status and author filters: tags and comments alone never list it.
  * "Added by" scopes both: the status must be one of theirs, and a picked tag must have been put
- * on the place by one of them. Cuisine never drops a place of a picked non-food category, so
- * Restaurant + Beach + Chinese lists Chinese restaurants and every beach.
+ * on the place by one of them. Cuisine and price never drop a place of a picked non-food category,
+ * so Restaurant + Beach + Chinese lists Chinese restaurants and every beach.
  */
 export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters, meId: string, here?: LngLat): ListedPlace[] {
   const query = normalise(filters.query);
@@ -82,9 +84,10 @@ export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters
 
   for (const place of places) {
     if (filters.categories.length > 0 && !filters.categories.includes(place.category)) continue;
-    const cuisineApplies = filters.cuisines.length > 0 && cuisineFilterShown(filters.categories) && (filters.categories.length === 0 || isFood(place.category));
-    if (cuisineApplies && !cuisineLabels(place.cuisine).some((l) => filters.cuisines.includes(l))) continue;
-    if (filters.maxPriceInr !== null && (place.signatureDish === undefined || place.signatureDish.priceInr > filters.maxPriceInr)) continue;
+    // With a non-food category picked too, its places pass the food-only filters.
+    const foodApplies = foodFiltersShown(filters.categories) && (filters.categories.length === 0 || isFood(place.category));
+    if (foodApplies && filters.cuisines.length > 0 && !cuisineLabels(place.cuisine).some((l) => filters.cuisines.includes(l))) continue;
+    if (foodApplies && filters.maxPriceInr !== null && (place.signatureDish === undefined || place.signatureDish.priceInr > filters.maxPriceInr)) continue;
     const rank = query ? searchRank(place, query) : undefined;
     if (rank === null) continue;
 
