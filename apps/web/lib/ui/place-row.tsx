@@ -11,15 +11,17 @@ interface Props {
   dish?: { name: string; priceInr: number } | undefined;
   current?: boolean | undefined;
   onOpen: () => void;
+  /** A double click, where a single click only selects the row. */
+  onDoubleOpen?: (() => void) | undefined;
   /** The stamp at the end: a <Seal> once visited, a <MarkVisited> slot before. */
   action?: ReactNode | undefined;
 }
 
 /** One place on a notebook page: its glyph, name in Redaction, a meta line and the wallet bleeder. */
-export function PlaceRow({ category, name, meta, dish, current, onOpen, action }: Props) {
+export function PlaceRow({ category, name, meta, dish, current, onOpen, onDoubleOpen, action }: Props) {
   return (
     <div className={cn("flex min-h-[84px] items-center gap-2 py-2 pr-3.5 pl-12", current && "bg-marker/25")} aria-current={current || undefined}>
-      <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={onOpen}>
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 text-left" onClick={onOpen} onDoubleClick={onDoubleOpen}>
         <Glyph category={category} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate font-serif text-[18.5px] leading-[1.1]">{name}</span>

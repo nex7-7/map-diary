@@ -57,6 +57,7 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
   const [take, setTake] = useState(0);
   const here = locate.kind === "on" ? locate.here : undefined;
   const router = useRouter();
+  const openPlace = (id: string) => router.push(`/place#${encodeURIComponent(id)}`);
   const stampTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const scroll = useRef<Record<string, number>>(kept?.scroll ?? {});
   const restored = useRef(false);
@@ -251,8 +252,9 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
               onSelect={(id) => {
                 // Beside the map a row selects its pin; on a phone it opens the place.
                 if (window.matchMedia(WIDE).matches) setSelectedId(id === selectedId ? null : id);
-                else router.push(`/place#${encodeURIComponent(id)}`);
+                else openPlace(id);
               }}
+              onOpen={openPlace}
               onSetStatus={setStatus}
               empty={empty}
             />
@@ -268,6 +270,7 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
           here={here}
           selectedId={selectedId}
           onSelect={setSelectedId}
+          onOpen={openPlace}
           onLongPress={({ lat, lng }) => router.push(`/add#pin=${lat.toFixed(6)},${lng.toFixed(6)}`)}
         />
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[max(12px,env(safe-area-inset-top))]">
