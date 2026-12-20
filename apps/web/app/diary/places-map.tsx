@@ -34,17 +34,19 @@ interface Props {
   here: LngLat | undefined;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** A double click on a pin: open its place page. */
+  onOpen: (id: string) => void;
   /** A long press (or right-click) on the map, to drop a pin there. */
   onLongPress?: (at: LngLat) => void;
 }
 
-export function PlacesMap({ city, listed, here, selectedId, onSelect, onLongPress }: Props) {
+export function PlacesMap({ city, listed, here, selectedId, onSelect, onOpen, onLongPress }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const [state, setState] = useState<LoadState>({ kind: "loading", loaded: 0, total: undefined });
   const [attempt, setAttempt] = useState(0);
-  const latest = useRef({ listed, here, selectedId, onSelect, onLongPress });
-  latest.current = { listed, here, selectedId, onSelect, onLongPress };
+  const latest = useRef({ listed, here, selectedId, onSelect, onOpen, onLongPress });
+  latest.current = { listed, here, selectedId, onSelect, onOpen, onLongPress };
 
   useEffect(() => {
     const abort = new AbortController();
@@ -85,6 +87,13 @@ export function PlacesMap({ city, listed, here, selectedId, onSelect, onLongPres
         map.on("click", PIN_LAYER, (e) => {
           const props = e.features?.[0]?.properties as PinProps | undefined;
           if (props) latest.current.onSelect(props.id);
+        });
+        // A single click shows the small card; a double click on a pin opens the place page instead of zooming.
+        map.on("dblclick", PIN_LAYER, (e) => {
+          const props = e.features?.[0]?.properties as PinProps | undefined;
+          if (!props) return;
+          e.preventDefault();
+          latest.current.onOpen(props.id);
         });
         map.on("click", (e) => {
           if (map?.queryRenderedFeatures(e.point, { layers: [PIN_LAYER] }).length === 0) latest.current.onSelect(null);

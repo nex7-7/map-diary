@@ -14,6 +14,8 @@ interface Props {
   /** Places stamped Visited a moment ago, which get a handwritten "stamped!". */
   justStamped: ReadonlySet<string>;
   onSelect: (id: string) => void;
+  /** A double click on a row: open its place page. */
+  onOpen: (id: string) => void;
   onSetStatus: (id: string, status: Status) => void;
   /** Why the list could be empty: a new diary, a quiet board, or filters that rule everything out. */
   empty: "diary" | "city" | "board" | "filters";
@@ -26,7 +28,7 @@ const EMPTY_TEXT: Record<Props["empty"], string> = {
   filters: "Nothing here matches. Try clearing the search or a filter.",
 };
 
-export function PlacesList({ listed, snapshot, selectedId, justStamped, onSelect, onSetStatus, empty }: Props) {
+export function PlacesList({ listed, snapshot, selectedId, justStamped, onSelect, onOpen, onSetStatus, empty }: Props) {
   if (listed.length === 0) {
     return <p className="hand py-10 pr-6 pl-12 text-[18px] text-ink-3">{EMPTY_TEXT[empty]}</p>;
   }
@@ -41,6 +43,7 @@ export function PlacesList({ listed, snapshot, selectedId, justStamped, onSelect
           selected={l.place.id === selectedId}
           stamped={justStamped.has(l.place.id)}
           onSelect={onSelect}
+          onOpen={onOpen}
           onSetStatus={onSetStatus}
         />
       ))}
@@ -74,6 +77,7 @@ function SwipeRow({
   selected,
   stamped,
   onSelect,
+  onOpen,
   onSetStatus,
 }: { item: ListedPlace; index: number; selected: boolean; stamped: boolean } & Omit<Props, "listed" | "selectedId" | "justStamped" | "empty">) {
   const { place, status, mine, distanceM } = item;
@@ -140,6 +144,7 @@ function SwipeRow({
           dish={place.signatureDish}
           current={selected}
           onOpen={() => onSelect(place.id)}
+          onDoubleOpen={() => onOpen(place.id)}
           action={
             visitedByMe ? (
               <Seal date={sealDate(myStatus ? visitedOn(myStatus) : item.addedAt)} tilt={TILTS[index % TILTS.length] ?? "-8deg"} />
