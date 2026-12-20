@@ -37,6 +37,11 @@ export interface ListedPlace {
   status: Status;
   /** True when `status` is the device owner's own. */
   mine: boolean;
+  /**
+   * The owner's own status on the place, whatever the status and "Added by" filters pick, so a
+   * row filtered to a friend's Visited still shows the owner's own seal (or Want to).
+   */
+  myStatus?: StatusOpinion;
   /** Earliest matching status opinion: when the place went on the list. */
   addedAt: string;
   /** Metres from the given position, if one was given. */
@@ -85,6 +90,8 @@ export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters
     const status: Status = own?.status ?? (statuses.some((o) => o.status === "visited") ? "visited" : "want");
     const addedAt = statuses.reduce((min, o) => (o.createdAt < min ? o.createdAt : min), statuses[0]!.createdAt);
     const listed: ListedPlace = { place, status, mine: own !== undefined, addedAt };
+    const myStatus = own ?? ownStatus(place, meId);
+    if (myStatus) listed.myStatus = myStatus;
     if (rank !== undefined) listed.searchRank = rank;
     if (own?.status === "visited" && place.outlets && place.outlets.length > 1) listed.visitedOutlets = visitedOutlets(place, own);
     // A chain is as near as its nearest outlet.
@@ -92,6 +99,12 @@ export function filterPlaces(places: readonly PlaceView[], filters: PlaceFilters
     out.push(listed);
   }
   return out;
+}
+
+/** The device owner's status on a place, on any board this device can read; Visited wins. */
+export function ownStatus(place: PlaceView, meId: string): StatusOpinion | undefined {
+  const mine = place.opinions.filter((o): o is StatusOpinion => o.kind === "status" && o.authorId === meId);
+  return mine.find((o) => o.status === "visited") ?? mine[0];
 }
 
 /**
