@@ -15,6 +15,7 @@ import {
 import { ApiError, NetworkError, type Api, type Signer, type SyncResponse } from "./api";
 import { ensureMasterBoard, keysBehind, linkHashKeyOf, masterBoardOf, refreshKeyRing, writeKey } from "./boards";
 import { boardKeyLookup, boardsFrom, mergeBoardKeys, openBoardKeys, type BoardInfo, type DeviceState } from "./device";
+import { wrapOwnItemsForClaude } from "./claude";
 import { rotateGroupKey } from "./groups";
 import type { DiaryItem, DiaryStorage } from "./storage";
 
@@ -160,6 +161,11 @@ export class Diary {
   private rewind = false;
   /** Whether this session has put the account's opinions on the boards they may go to. */
   private offMasterChecked = false;
+  /**
+   * Whether the account's Claude device may be missing owner wraps for its group items: at the
+   * start of a session, and after this device pushed anything.
+   */
+  private ownerWrapsDue = true;
 
   private current: DeviceState;
 
@@ -568,11 +574,30 @@ export class Diary {
         this.again = true;
       }
       if (this.stale.length > 0) await this.resealStale();
+      if (this.ownerWrapsDue && this.stale.length === 0) await this.wrapOwnItems();
       this.setStatus({ phase: "idle", lastSyncedAt: Date.now(), error: null, pending: await this.countPending() });
     } catch (err) {
       const pending = await this.countPending();
       if (err instanceof NetworkError) this.setStatus({ phase: "offline", pending });
       else this.setStatus({ phase: "error", pending, error: err instanceof ApiError ? err.code : "client_error" });
+    }
+  }
+
+  /** Asks the next round to give the account's Claude device owner wraps (after connecting Claude). */
+  wrapOwnItemsForClaude(): void {
+    this.ownerWrapsDue = true;
+    void this.sync();
+  }
+
+  /** Lets the account's Claude device read the account's own group items (see `wrapOwnItemsForClaude`). */
+  private async wrapOwnItems(): Promise<void> {
+    try {
+      await wrapOwnItemsForClaude(this.api, this.device);
+      this.ownerWrapsDue = false;
+    } catch (err) {
+      // Only going offline stops the round; anything else waits for the next session.
+      if (err instanceof NetworkError) throw err;
+      this.ownerWrapsDue = false;
     }
   }
 
@@ -596,6 +621,7 @@ export class Diary {
     for (let i = 0; i < outbox.length; i += PUSH_BATCH) {
       const batch = outbox.slice(i, i + PUSH_BATCH);
       const result = await this.api.pushEnvelopes(batch, this.signer, await this.linkHashes(batch));
+      if (result.accepted.length > 0) this.ownerWrapsDue = true;
       const deletedOnServer: string[] = [];
       const refused: RejectedWrite[] = [];
       for (const r of result.rejected) {

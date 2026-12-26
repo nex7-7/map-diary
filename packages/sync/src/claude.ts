@@ -9,16 +9,19 @@ import {
   toBase64,
   wrapKeyForMember,
   fromBase64,
+  ownerWrapContentKey,
+  CryptoError,
   type BoardKey,
 } from "@map-diary/crypto";
-import { ApiError, NetworkError, type Api, type MeResponse, type Signer, type WrappedBoardKey } from "./api";
-import type { DeviceState } from "./device";
+import { ApiError, NetworkError, type Api, type MeResponse, type NewOwnerWrap, type Signer, type WrappedBoardKey } from "./api";
+import { boardKeyLookup, type DeviceState } from "./device";
 
 /**
  * The Claude assistant is a device of kind `claude` on the owner's account. It never gets
  * the account key (that opens every board the person is in, groups included); instead this
  * device wraps the master and Personal board keys, every version, straight to the Claude
- * device's own key, so group boards stay out of its reach.
+ * device's own key, so group boards stay out of its reach. The person's own items on group
+ * boards reach it only through owner wraps (`wrapOwnItemsForClaude`).
  */
 
 export type ClaudeErrorCode = "already_connected" | "stale" | "offline" | "server";
@@ -118,4 +121,57 @@ export async function topUpClaudeKeys(api: Api, device: DeviceState, me: MeRespo
     if (missing.length === 0) continue;
     await api.putClaudeBoardKeys(d.id, wrapFor(missing, fromBase64(d.boxPublicKey)), signerOf(device));
   }
+}
+
+/** At most this many pages of owner wraps per call; the rest wait for the next sync. */
+const MAX_OWNER_WRAP_PAGES = 10;
+
+/**
+ * Lets the account's Claude device read the account's own items on group boards, and only
+ * those: for each such item the Worker says lacks one, copies the item's content key from its
+ * group wrap into an owner wrap under a key derived from the current Personal board key,
+ * which the Claude device already holds. Claude never gets a group key, so other members'
+ * items stay unreadable to it. Does nothing (one small request) when the account has no
+ * Claude device. Returns how many wraps the Worker stored.
+ */
+export async function wrapOwnItemsForClaude(api: Api, device: DeviceState): Promise<number> {
+  await ready();
+  const keyFor = boardKeyLookup(device);
+  let stored = 0;
+  for (let page = 0; page < MAX_OWNER_WRAP_PAGES; page++) {
+    const missing = await api.missingOwnerWraps(signerOf(device));
+    if (missing.envelopes.length === 0 || missing.personalKeyVersion === undefined) break;
+    const version = missing.personalKeyVersion;
+    const personal = device.boardKeys.find((k) => k.boardId === device.personalBoardId && k.version === version);
+    // This device has not collected the current Personal key yet; a later sync does this.
+    if (!personal) break;
+    const wraps: NewOwnerWrap[] = [];
+    for (const e of missing.envelopes) {
+      const boardKey = keyFor(e.wrap.boardId, e.wrap.keyVersion);
+      if (!boardKey) continue;
+      try {
+        const owner = ownerWrapContentKey(
+          { id: e.id, authorId: device.accountId },
+          { boardId: e.wrap.boardId, keyVersion: e.wrap.keyVersion, nonce: fromBase64(e.wrap.nonce), wrappedKey: fromBase64(e.wrap.wrappedKey) },
+          boardKey,
+          personal,
+        );
+        wraps.push({
+          envelopeId: e.id,
+          updatedAt: e.updatedAt,
+          keyVersion: owner.keyVersion,
+          nonce: toBase64(owner.nonce),
+          wrappedKey: toBase64(owner.wrappedKey),
+        });
+      } catch (err) {
+        if (!(err instanceof CryptoError)) throw err;
+      }
+    }
+    if (wraps.length === 0) break;
+    const result = await api.putOwnerWraps(wraps, signerOf(device));
+    stored += result.stored.length;
+    // Nothing new stored would only ask for the same items again.
+    if (!missing.more || result.stored.length === 0) break;
+  }
+  return stored;
 }

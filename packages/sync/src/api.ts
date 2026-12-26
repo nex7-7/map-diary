@@ -43,6 +43,29 @@ export interface DeviceBody {
   authorization: string;
 }
 
+/** An own group item lacking an owner wrap, with one of its group wraps to copy the content key from. */
+export interface MissingOwnerWrap {
+  id: string;
+  updatedAt: number;
+  wrap: { boardId: string; keyVersion: number; nonce: string; wrappedKey: string };
+}
+
+export interface MissingOwnerWraps {
+  /** Absent when the account has no Personal board yet. */
+  personalKeyVersion?: number;
+  envelopes: MissingOwnerWrap[];
+  more: boolean;
+}
+
+/** A copy of an item's content key under the owner's Personal-derived key, base64url. */
+export interface NewOwnerWrap {
+  envelopeId: string;
+  updatedAt: number;
+  keyVersion: number;
+  nonce: string;
+  wrappedKey: string;
+}
+
 export interface WrappedBoardKey {
   boardId: string;
   keyVersion: number;
@@ -482,6 +505,15 @@ export class Api {
   /** The account box key sealed to this device, at the account's current version. */
   accountKey(signer: Signer) {
     return this.call<{ version: number; sealedKey: string }>("GET", "/api/me/account-key", undefined, signer);
+  }
+
+  /** The account's own group items that need an owner wrap for its Claude device. Empty without one. */
+  missingOwnerWraps(signer: Signer) {
+    return this.call<MissingOwnerWraps>("GET", "/api/owner-wraps/missing", undefined, signer);
+  }
+
+  putOwnerWraps(wraps: NewOwnerWrap[], signer: Signer) {
+    return this.call<{ stored: string[] }>("POST", "/api/owner-wraps", { wraps }, signer);
   }
 
   /** `linkHashes` maps a place envelope's id to the keyed hashes of its source links. */

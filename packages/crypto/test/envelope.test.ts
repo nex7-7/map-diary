@@ -3,10 +3,13 @@ import sodium from "libsodium-wrappers-sumo";
 import {
   CryptoError,
   decryptStoredEnvelope,
+  decryptWithOwnerWrap,
   fromBase64,
   generateBoardKey,
   generateIdentity,
   openEnvelope,
+  ownerWrapContentKey,
+  ownerWrapKey,
   ready,
   sealEnvelope,
   signedBytes,
@@ -202,5 +205,41 @@ describe("decryptStoredEnvelope", () => {
     const other = seal([personal]);
     expectCode(() => decryptStoredEnvelope(stored(env), wrap(other), personal.key), "decrypt_failed");
     expectCode(() => decryptStoredEnvelope({ ...stored(env), placeId: "place-2" }, wrap(env), personal.key), "decrypt_failed");
+  });
+});
+
+describe("owner wraps", () => {
+  const stored = (env: Envelope) => ({ ...env, nonce: fromBase64(env.nonce), ciphertext: fromBase64(env.ciphertext) });
+  const wrap = (env: Envelope) => {
+    const b = env.boards[0]!;
+    return { boardId: b.boardId, keyVersion: b.keyVersion, nonce: fromBase64(b.nonce), wrappedKey: fromBase64(b.wrappedKey) };
+  };
+
+  it("lets the holder of the author's Personal key read a group item", () => {
+    const env = seal([group]);
+    const owner = ownerWrapContentKey(env, wrap(env), group.key, personal);
+    expect(owner.keyVersion).toBe(personal.version);
+    expect(decryptWithOwnerWrap(stored(env), owner, ownerWrapKey(personal.key))).toEqual({ text: "Best vada pav near the station" });
+  });
+
+  it("is not opened by the Personal key itself, a group key or another envelope", () => {
+    const env = seal([group]);
+    const owner = ownerWrapContentKey(env, wrap(env), group.key, personal);
+    expectCode(() => decryptWithOwnerWrap(stored(env), owner, personal.key), "decrypt_failed");
+    expectCode(() => decryptWithOwnerWrap(stored(env), owner, ownerWrapKey(group.key)), "decrypt_failed");
+    const other = seal([group]);
+    expectCode(() => decryptWithOwnerWrap(stored(other), owner, ownerWrapKey(personal.key)), "decrypt_failed");
+    expectCode(() => decryptWithOwnerWrap(stored(env), { ...owner, keyVersion: owner.keyVersion + 1 }, ownerWrapKey(personal.key)), "decrypt_failed");
+  });
+
+  it("needs the board key that opens the wrap it copies", () => {
+    const env = seal([group]);
+    expectCode(() => ownerWrapContentKey(env, wrap(env), master.key, personal), "decrypt_failed");
+  });
+
+  it("binds the author: a wrap claimed for another author fails", () => {
+    const env = seal([group]);
+    const owner = ownerWrapContentKey({ id: env.id, authorId: "mallory" }, wrap(env), group.key, personal);
+    expectCode(() => decryptWithOwnerWrap(stored(env), owner, ownerWrapKey(personal.key)), "decrypt_failed");
   });
 });

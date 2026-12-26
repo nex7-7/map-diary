@@ -83,7 +83,7 @@ export {
   signOutDevice,
   storageUsage,
 } from "./admin";
-export { ClaudeError, connectClaude, topUpClaudeKeys, type ClaudeErrorCode, type ConnectedClaude } from "./claude";
+export { ClaudeError, connectClaude, topUpClaudeKeys, wrapOwnItemsForClaude, type ClaudeErrorCode, type ConnectedClaude } from "./claude";
 export { RevokeError, revokeDevice, type AccountSecret, type RevokeErrorCode } from "./revoke";
 export type { DeviceKind } from "@map-diary/crypto";
 export { MemoryStorage, type DiaryItem, type DiaryStorage } from "./storage";

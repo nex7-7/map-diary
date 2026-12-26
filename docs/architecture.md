@@ -83,6 +83,8 @@ Places hold shared facts, people attach opinions to them, and every opinion is p
 | Each group | That group's members | That group's key | No |
 | Personal (Private) | Only me | My personal key | Yes, mine only |
 
+The Claude assistant also reads, but never writes, my own items on my group boards, through owner wraps (see Personal assistant below). It never reads anyone else's group items.
+
 **Objects**
 
 | Object | Contents | Visible on |
@@ -182,7 +184,7 @@ Admin power is enforced by the server, not by keys: it can change shared facts a
 
 ## Claude integration
 
-Claude has two separate roles: a resolver that only ever sees a name or link, and my personal assistant that sees the place catalogue and my personal board, never group boards.
+Claude has two separate roles: a resolver that only ever sees a name or link, and my personal assistant that sees the place catalogue, my personal board and my own items on group boards, never anyone else's group items.
 
 **1. Resolver (any AI, minimal view)**
 
@@ -195,8 +197,9 @@ The resolver interface is generic, so another AI or a script could replace Claud
 
 **2. Personal assistant (me only)**
 
-- **Scope:** the place catalogue (master key) and my Personal board. Never any group board. It writes opinions to Personal only.
-- Claude is a registered device on my account (kind `claude`). Unlike my other devices it never gets my account keys, since those open every board I am in, groups included. Instead the master and Personal board keys (every version) are wrapped directly to its device key, so group data is cryptographically out of reach.
+- **Scope:** the place catalogue (master key), my Personal board, and my own statuses, tag definitions, tags, comments and dropped pins on my group boards (read-only, since 2026-12-26). Never a group key, and never anyone else's group items. It writes opinions to Personal only.
+- **Owner wraps:** since there is no Public board, most of my opinions live on groups. So my own devices give the Claude device a copy of each of my group items' content keys (an owner wrap, table `envelope_owner_wraps`), wrapped under a key derived from my Personal key with libsodium's KDF. Only my devices and the Claude device hold that key. My devices ask the Worker which of my group items lack a wrap for their current version and send the missing ones, once per session and after each push, and again right after Connect Claude. The Worker serves this only to an account with a Claude device, refuses the routes to the Claude device itself, and drops a wrap when its item is deleted. The Claude device cannot change or delete a group item, so a status, tag or comment shared with a group is changed in the app.
+- Claude is a registered device on my account (kind `claude`). Unlike my other devices it never gets my account keys, since those open every board I am in, groups included. Instead the master and Personal board keys (every version) are wrapped directly to its device key, so group keys, and everyone else's group items, stay cryptographically out of reach.
 - **Connecting:** on one of my devices, Devices → Connect Claude creates the Claude device keys in the browser, wraps the master and Personal keys to it, and makes a random connector secret. The device's secret keys are encrypted with a key derived from that secret and stored on the Worker with a hash of the secret; the secret is shown once, pasted into the connector's request header, and forgotten by the browser. The server alone cannot unlock the Claude device.
 - **Per call:** the connector sends the secret; the Worker finds the device by its hash, unlocks its keys, decrypts what the tool needs, answers, and keeps nothing. While a call runs, the Worker and Anthropic see that plaintext. Signatures are checked when envelopes are pushed, so reads only decrypt.
 - **Keeping up with rotations:** when the master or my Personal key rotates (a revoke, a member removed), whichever of my devices syncs next wraps the new version to the Claude device. Until then Claude reads only older items and refuses writes with a plain "open the app once" message.
@@ -225,10 +228,10 @@ The sideloaded Android app is the only place proximity alerts exist, and the ser
 | Other app members | Yes | Only groups they are in | No | Only groups they are in | No |
 | Cloudflare Worker and D1 | No (ciphertext) | No | No | Yes (envelope metadata) | No |
 | Resolver AI | Only an anonymous link or name | No | No | No | No |
-| Claude as my assistant | Yes, during calls | No | Yes, during calls | No | No |
+| Claude as my assistant | Yes, during calls | My own items only, during calls | Yes, during calls | No | No |
 | Map and search providers | No | No | Search queries only | No | No (offline map file) |
 
-**Known leaks, accepted:** envelope metadata (authors, boards, group ids, timestamps) is visible to the server; a typed name sent to a search service reveals that query; assistant calls expose the place catalogue and my personal board to the Worker and Anthropic while they run.
+**Known leaks, accepted:** envelope metadata (authors, boards, group ids, timestamps) is visible to the server; a typed name sent to a search service reveals that query; assistant calls expose the place catalogue, my personal board and my own group items to the Worker and Anthropic while they run; the server also sees which of my envelopes have an owner wrap.
 
 ## Risks, out of scope, later
 

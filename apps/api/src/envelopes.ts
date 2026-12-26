@@ -399,9 +399,16 @@ export async function deleteEnvelopes(db: D1Database, device: AuthedDevice, ids:
              AND EXISTS (SELECT 1 FROM envelopes WHERE id = ? AND deleted_at IS NOT NULL)`,
         )
         .bind(id, id),
+      // A deleted item's owner wrap opens nothing any more.
+      db
+        .prepare(
+          `DELETE FROM envelope_owner_wraps WHERE envelope_id = ?
+             AND EXISTS (SELECT 1 FROM envelopes WHERE id = ? AND deleted_at IS NOT NULL)`,
+        )
+        .bind(id, id),
     ]),
   );
-  const deleted = unique.filter((_, i) => (results[i * 3]?.meta.changes ?? 0) > 0);
+  const deleted = unique.filter((_, i) => (results[i * 4]?.meta.changes ?? 0) > 0);
   return deleted;
 }
 

@@ -290,6 +290,88 @@ export function decryptStoredEnvelope(envelope: StoredEnvelope, wrap: StoredWrap
   return decryptPayload(envelope, contentKey);
 }
 
+/**
+ * An owner wrap: a copy of an envelope's content key for its author's own readers, outside
+ * the envelope's boards. The author's devices add one to each item they post to a group, so
+ * the author's Claude device can read their own group items without holding any group key.
+ * It is wrapped under a key derived from the author's Personal board key at `keyVersion`,
+ * which only the author's devices and their Claude device hold, so it opens nothing for
+ * anyone else. It is not signed: a wrong wrap only fails to decrypt, since the payload's own
+ * AEAD check still has to pass.
+ */
+export interface OwnerWrap {
+  /** The Personal board key version the wrapping key was derived from. */
+  keyVersion: number;
+  nonce: Uint8Array;
+  wrappedKey: Uint8Array;
+}
+
+const CTX_OWNER_WRAP = "mdowner_";
+
+/** The key owner wraps use, derived from one version of the author's Personal board key. */
+export function ownerWrapKey(personalBoardKey: Uint8Array): Uint8Array {
+  return getSodium().crypto_kdf_derive_from_key(32, 1, CTX_OWNER_WRAP, personalBoardKey);
+}
+
+function ownerWrapAad(envelopeId: string, authorId: string, keyVersion: number): Uint8Array {
+  return canonicalBytes(["map-diary/owner-wrap", ENVELOPE_VERSION, envelopeId, authorId, keyVersion]);
+}
+
+/**
+ * Makes an owner wrap for an envelope from one of its board wraps: unwraps the content key
+ * with that board's key and wraps it again under the owner key of `personal`. Throws when the
+ * board key does not open the wrap.
+ */
+export function ownerWrapContentKey(
+  envelope: { id: string; authorId: string },
+  from: StoredWrap,
+  boardKey: Uint8Array,
+  personal: BoardKey,
+): OwnerWrap {
+  const sodium = getSodium();
+  const contentKey = unwrapContentKey(envelope.id, from, boardKey);
+  if (!contentKey) throw new CryptoError("decrypt_failed", "Could not unwrap the content key with this board key");
+  const ownerKey = ownerWrapKey(personal.key);
+  try {
+    const nonce = sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+    const wrappedKey = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
+      contentKey,
+      ownerWrapAad(envelope.id, envelope.authorId, personal.version),
+      null,
+      nonce,
+      ownerKey,
+    );
+    return { keyVersion: personal.version, nonce, wrappedKey };
+  } finally {
+    sodium.memzero(contentKey);
+    sodium.memzero(ownerKey);
+  }
+}
+
+/**
+ * Decrypts a stored envelope through its owner wrap, with the owner key (`ownerWrapKey`) for
+ * the wrap's Personal key version. Like `decryptStoredEnvelope`, it skips the signature check,
+ * so it is only for a reader that trusts where the bytes came from.
+ */
+export function decryptWithOwnerWrap(envelope: StoredEnvelope, wrap: OwnerWrap, ownerKey: Uint8Array): JsonValue {
+  if (envelope.v !== ENVELOPE_VERSION) {
+    throw new CryptoError("unsupported_version", `Unsupported envelope version ${String(envelope.v)}`);
+  }
+  let contentKey: Uint8Array;
+  try {
+    contentKey = getSodium().crypto_aead_xchacha20poly1305_ietf_decrypt(
+      null,
+      wrap.wrappedKey,
+      ownerWrapAad(envelope.id, envelope.authorId, wrap.keyVersion),
+      wrap.nonce,
+      ownerKey,
+    );
+  } catch {
+    throw new CryptoError("decrypt_failed", "Could not unwrap the content key with this owner key");
+  }
+  return decryptPayload(envelope, contentKey);
+}
+
 function unwrapContentKey(envelopeId: string, wrap: StoredWrap, boardKey: Uint8Array): Uint8Array | null {
   try {
     return getSodium().crypto_aead_xchacha20poly1305_ietf_decrypt(
