@@ -93,10 +93,13 @@ export function renameDevice(diary: Diary, deviceId: string, name: string): Prom
 
 /**
  * Connects Claude: a device on this account that holds only the master and Personal keys.
- * Syncs first so the keys it wraps for Claude are the current ones. The returned secret is
- * shown once for the Claude connector; nothing on this device keeps it.
+ * Syncs first so the keys it wraps for Claude are the current ones, and again after, so the
+ * new Claude device can read the person's own group items too. The returned secret is shown
+ * once for the Claude connector; nothing on this device keeps it.
  */
 export async function connectClaudeDevice(diary: Diary): Promise<ConnectedClaude> {
   await diary.sync();
-  return connectClaude(api, diary.device);
+  const connected = await connectClaude(api, diary.device);
+  diary.wrapOwnItemsForClaude();
+  return connected;
 }

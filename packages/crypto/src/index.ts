@@ -18,6 +18,9 @@ export {
   sealEnvelope,
   openEnvelope,
   decryptStoredEnvelope,
+  ownerWrapKey,
+  ownerWrapContentKey,
+  decryptWithOwnerWrap,
   verifyEnvelope,
   signedBytes,
   type Envelope,
@@ -29,6 +32,7 @@ export {
   type OpenedEnvelope,
   type StoredEnvelope,
   type StoredWrap,
+  type OwnerWrap,
 } from "./envelope";
 export {
   KEY_BACKUP_VERSION,

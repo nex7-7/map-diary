@@ -2,10 +2,22 @@
 // then the connector calls the real Worker with its secret, against a local D1.
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { ready, type JsonValue } from "@map-diary/crypto";
+import { deriveAccount, generateIdentity, generateRecoveryPhrase, randomId, ready, wrapKeyForMember, type JsonValue } from "@map-diary/crypto";
 import { Hono } from "hono";
 import { assistantRoutes, unlockStored } from "../src/assistant";
-import { Api, Diary, MemoryStorage, connectClaude, createGroup, masterBoardOf, prepareSetup, type DeviceState } from "@map-diary/sync";
+import { claudeMayCall } from "../src/auth";
+import {
+  Api,
+  Diary,
+  MemoryStorage,
+  acceptGroupInvite,
+  connectClaude,
+  createGroup,
+  createGroupInvite,
+  masterBoardOf,
+  prepareSetup,
+  type DeviceState,
+} from "@map-diary/sync";
 
 await ready();
 
@@ -20,6 +32,40 @@ let owner: DeviceState;
 let ownerDiary: Diary;
 let secret: string;
 let claudeDeviceId: string;
+
+/** A friend's account with one web device, inserted directly (only the first account signs up). */
+async function makeAccount(): Promise<DeviceState> {
+  const account = deriveAccount(generateRecoveryPhrase().seed);
+  const box = account.accountBoxKeys(1);
+  const personal = account.personalBoardKey(1);
+  const identity = generateIdentity();
+  const deviceId = randomId();
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO accounts (id, created_at, sign_public_key, box_public_key, box_key_version) VALUES (?, ?, ?, ?, 1)",
+    ).bind(account.accountId, now, account.accountKeys.signPublicKey, box.publicKey),
+    env.DB.prepare(
+      "INSERT INTO devices (id, account_id, kind, sign_public_key, box_public_key, created_at) VALUES (?, ?, 'web', ?, ?, ?)",
+    ).bind(deviceId, account.accountId, identity.signPublicKey, identity.boxPublicKey, now),
+    env.DB.prepare("INSERT INTO boards (id, kind, owner_account_id, created_at) VALUES (?, 'personal', ?, ?)").bind(personal.boardId, account.accountId, now),
+    env.DB.prepare("INSERT INTO board_members (board_id, account_id, joined_at) VALUES (?, ?, ?)").bind(personal.boardId, account.accountId, now),
+    env.DB.prepare(
+      "INSERT INTO board_keys (board_id, key_version, account_id, account_key_version, wrapped_key, created_at) VALUES (?, 1, ?, 1, ?, ?)",
+    ).bind(personal.boardId, account.accountId, wrapKeyForMember(personal.key, box.publicKey), now),
+  ]);
+  return {
+    v: 2,
+    accountId: account.accountId,
+    deviceId,
+    kind: "web",
+    identity,
+    accountBox: box,
+    personalBoardId: personal.boardId,
+    boardKeys: [personal],
+    createdAt: now,
+  };
+}
 
 let rpcId = 0;
 type Fetch = (r: Request) => Promise<Response>;
@@ -360,7 +406,7 @@ describe("the Claude assistant's MCP tools", () => {
     expect(refused.text).toMatch(/Part of a chain/);
   });
 
-  it("never reads a group board, and will not rewrite an item that is also on one", async () => {
+  it("reads the owner's own group items, never a friend's, and will not rewrite them", async () => {
     const groupId = await createGroup(ownerDiary, api, "Bandra lot");
     owner = ownerDiary.device;
     const secretPlace = await ownerDiary.write({
@@ -369,27 +415,86 @@ describe("the Claude assistant's MCP tools", () => {
       payload: { name: "Group-only spot", category: "beach", location: { lat: 19.05, lng: 72.82 }, sourceLinks: [] },
       boards: [groupId],
     });
-    await ownerDiary.write({ type: "comment", placeId: cafeId, payload: { text: "group only note" }, boards: [groupId] });
+    await ownerDiary.write({ type: "status", placeId: secretPlace.id, payload: { status: "visited" }, boards: [groupId] });
+    const note = await ownerDiary.write({ type: "comment", placeId: cafeId, payload: { text: "group only note" }, boards: [groupId] });
     const juhu = (await ownerDiary.listItems()).find((i) => i.type === "place" && (i.payload as { name: string }).name === "Juhu Beach")!;
     const juhuStatus = (await ownerDiary.listItems()).find((i) => i.type === "status" && i.placeId === juhu.id)!;
     await ownerDiary.write({ id: juhuStatus.id, type: "status", placeId: juhu.id, payload: { status: "visited" }, boards: [masterBoardOf(owner)!.id, groupId] });
     await ownerDiary.sync();
     expect(ownerDiary.skipped).toEqual([]);
 
-    expect((await call("search_places", { query: "group" })).value.total).toBe(0);
-    expect(await call("get_place", { placeId: secretPlace.id })).toMatchObject({ isError: true });
-    const texts = ((await call("get_place", { placeId: cafeId })).value.opinions as { text?: string }[]).map((o) => o.text);
-    expect(texts).not.toContain("group only note");
+    // A friend in the group writes there too.
+    const friend = new Diary(await makeAccount(), new MemoryStorage(), api);
+    const { secret: invite } = await createGroupInvite(api, ownerDiary.device, groupId, "Bandra lot");
+    await acceptGroupInvite(friend, api, invite);
+    await friend.sync();
+    await friend.write({ type: "comment", placeId: cafeId, payload: { text: "friend's secret" }, boards: [groupId] });
+    await friend.write({ type: "status", placeId: cafeId, payload: { status: "visited" }, boards: [groupId] });
+    await friend.sync();
+    expect(friend.skipped).toEqual([]);
 
+    // Claude reads the owner's own group items, marked as on a group, through owner wraps.
+    const wraps = await env.DB.prepare("SELECT envelope_id FROM envelope_owner_wraps").all<{ envelope_id: string }>();
+    expect(wraps.results.map((r) => r.envelope_id)).toEqual(expect.arrayContaining([secretPlace.id, note.id, juhuStatus.id]));
+    expect((await call("search_places", { query: "group" })).value.total).toBe(1);
+    expect(await call("get_place", { placeId: secretPlace.id })).toMatchObject({ isError: false });
+    const opinions = (await call("get_place", { placeId: cafeId })).value.opinions as { text?: string; mine: boolean; boards: string[] }[];
+    expect(opinions.find((o) => o.text === "group only note")).toMatchObject({ mine: true, boards: ["group"] });
+    expect(opinions.map((o) => o.text)).not.toContain("friend's secret");
+    expect(opinions.every((o) => o.mine)).toBe(true);
+    const visited = await call("search_places", { status: "visited" });
+    expect((visited.value.places as { name: string }[]).map((p) => p.name)).toContain("Juhu Beach");
+
+    // Nobody else's items get an owner wrap: the friend has no Claude device, and cannot wrap the owner's.
+    const friendSigner = { deviceId: friend.device.deviceId, signSecretKey: friend.device.identity.signSecretKey };
+    expect((await api.missingOwnerWraps(friendSigner)).envelopes).toEqual([]);
+    const forged = { envelopeId: note.id, updatedAt: note.updatedAt, keyVersion: 1, nonce: "A".repeat(32), wrappedKey: "A".repeat(64) };
+    expect((await api.putOwnerWraps([forged], friendSigner)).stored).toEqual([]);
+    const friendRows = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM envelope_owner_wraps w JOIN envelopes e ON e.id = w.envelope_id WHERE e.author_id = ?",
+    )
+      .bind(friend.device.accountId)
+      .first<{ n: number }>();
+    expect(friendRows!.n).toBe(0);
+    expect(claudeMayCall("GET", "/api/owner-wraps/missing")).toBe(false);
+    expect(claudeMayCall("POST", "/api/owner-wraps")).toBe(false);
+
+    // An edit gets a new content key; the next sync wraps it again, and Claude reads the new text.
+    await ownerDiary.write({ id: note.id, type: "comment", placeId: cafeId, payload: { text: "group note, edited" } });
+    await ownerDiary.sync();
+    const edited = ((await call("get_place", { placeId: cafeId })).value.opinions as { text?: string }[]).map((o) => o.text);
+    expect(edited).toContain("group note, edited");
+    expect(edited).not.toContain("group only note");
+
+    // Claude still cannot change a group item.
     const refused = await call("set_status", { placeId: juhu.id, status: "want" });
     expect(refused).toMatchObject({ isError: true });
     expect(refused.text).toMatch(/group/);
+    expect((await call("add_comment", { placeId: secretPlace.id, text: "on Personal?" })).text).toMatch(/dropped pin/);
 
-    // A status on the group board alone is invisible to Claude, but it still will not add a second one.
+    // A status on the group board alone now counts for Claude, and it still will not add a second one.
     const prithvi = (await ownerDiary.listItems()).find((i) => i.type === "place" && (i.payload as { name: string }).name === "Prithvi Cafe")!;
     await ownerDiary.write({ type: "status", placeId: prithvi.id, payload: { status: "want" }, boards: [groupId] });
     await ownerDiary.sync();
+    const want = await call("search_places", { status: "want" });
+    expect((want.value.places as { id: string }[]).map((p) => p.id)).toContain(prithvi.id);
     expect((await call("set_status", { placeId: prithvi.id, status: "visited" })).isError).toBe(true);
+
+    // The owner's group tags show in list_tags, but cannot go on Personal from here.
+    const tagDef = await ownerDiary.write({ type: "tag_def", placeId: null, payload: { name: "Date night", emoji: "", description: "" }, boards: [groupId] });
+    await ownerDiary.write({ type: "tag", placeId: juhu.id, payload: { tagId: tagDef.id }, boards: [groupId] });
+    await ownerDiary.sync();
+    const tags = (await call("list_tags")).value.tags as { id: string; boards: string[]; mine: boolean }[];
+    expect(tags.find((t) => t.id === tagDef.id)).toMatchObject({ boards: ["group"], mine: true });
+    const juhuTags = ((await call("get_place", { placeId: juhu.id })).value.opinions as { kind: string; tag?: string }[]).filter((o) => o.kind === "tag");
+    expect(juhuTags.map((t) => t.tag)).toEqual(["Date night"]);
+    expect((await call("add_tag", { placeId: cafeId, tagId: tagDef.id })).text).toMatch(/shared only with a group/);
+
+    // A deleted group item is gone for Claude too, wrap and all.
+    await ownerDiary.remove(note.id);
+    await ownerDiary.sync();
+    expect(((await call("get_place", { placeId: cafeId })).value.opinions as { id: string }[]).map((o) => o.id)).not.toContain(note.id);
+    expect(await env.DB.prepare("SELECT 1 FROM envelope_owner_wraps WHERE envelope_id = ?").bind(note.id).first()).toBeNull();
   });
 
   describe("the one-time import of places outside Mumbai", () => {

@@ -9,7 +9,7 @@ The full design is in @docs/architecture.md — read it before planning or chang
 - **No custom crypto.** Use libsodium (libsodium-wrappers) primitives only. No hand-written ciphers, KDFs or signature schemes.
 - **Location stays on the device.** Never send GPS coordinates of the user to any server or API.
 - **Zero cost.** Cloudflare free tier only (Workers, D1, R2, cron). No paid APIs, no Google Maps/Places API, no Supabase/Firebase.
-- **Claude assistant scope:** place catalogue (master key) + the owner's personal board. It never holds group keys.
+- **Claude assistant scope:** place catalogue (master key) + the owner's personal board, plus read-only access to the owner's own items on group boards through owner wraps (never anyone else's). It never holds group keys.
 - **No Public board.** Opinions go to Personal alone (only its owner reads it) or to one or more groups, never both; the master key holds the catalogue and profiles, never opinions.
 - **No moderation.** No code path lets anyone (including admin) hide or delete another person's opinion.
 
