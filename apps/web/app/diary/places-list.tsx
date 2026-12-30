@@ -6,6 +6,7 @@ import { formatDistance, type ListedPlace } from "@/lib/places/filter";
 import type { DiarySnapshot, Status } from "@/lib/places/types";
 import { visitedOn } from "@/lib/places/visited";
 import { MarkVisited, PlaceRow, Seal, StatusDot } from "@/lib/ui";
+import { openPlaceInNewTab, type PlaceMenuAt } from "./place-menu";
 
 interface Props {
   listed: readonly ListedPlace[];
@@ -16,6 +17,8 @@ interface Props {
   onSelect: (id: string) => void;
   /** A double click on a row: open its place page. */
   onOpen: (id: string) => void;
+  /** A right-click on a row: the place menu, at the pointer. */
+  onMenu: (at: PlaceMenuAt) => void;
   onSetStatus: (id: string, status: Status) => void;
   /** Why the list could be empty: a new diary, a quiet board, or filters that rule everything out. */
   empty: "diary" | "city" | "board" | "filters";
@@ -28,7 +31,7 @@ const EMPTY_TEXT: Record<Props["empty"], string> = {
   filters: "Nothing here matches. Try clearing the search or a filter.",
 };
 
-export function PlacesList({ listed, snapshot, selectedId, justStamped, onSelect, onOpen, onSetStatus, empty }: Props) {
+export function PlacesList({ listed, snapshot, selectedId, justStamped, onSelect, onOpen, onMenu, onSetStatus, empty }: Props) {
   if (listed.length === 0) {
     return <p className="hand py-10 pr-6 pl-12 text-[18px] text-ink-3">{EMPTY_TEXT[empty]}</p>;
   }
@@ -44,6 +47,7 @@ export function PlacesList({ listed, snapshot, selectedId, justStamped, onSelect
           stamped={justStamped.has(l.place.id)}
           onSelect={onSelect}
           onOpen={onOpen}
+          onMenu={onMenu}
           onSetStatus={onSetStatus}
         />
       ))}
@@ -78,6 +82,7 @@ function SwipeRow({
   stamped,
   onSelect,
   onOpen,
+  onMenu,
   onSetStatus,
 }: { item: ListedPlace; index: number; selected: boolean; stamped: boolean } & Omit<Props, "listed" | "selectedId" | "justStamped" | "empty">) {
   const { place, status, mine, distanceM } = item;
@@ -145,6 +150,8 @@ function SwipeRow({
           current={selected}
           onOpen={() => onSelect(place.id)}
           onDoubleOpen={() => onOpen(place.id)}
+          onMenu={({ x, y }) => onMenu({ id: place.id, x, y })}
+          onNewTab={() => openPlaceInNewTab(place.id)}
           action={
             visitedByMe ? (
               <Seal date={sealDate(myStatus ? visitedOn(myStatus) : item.addedAt)} tilt={TILTS[index % TILTS.length] ?? "-8deg"} />

@@ -13,6 +13,7 @@ import { toastError } from "@/lib/errors";
 import { boardTint, Icon, Notebook, Picker, type NotebookTab } from "@/lib/ui";
 import { FilterPanel, QuickChips, SearchField } from "./filter-bar";
 import { PlaceCard } from "./place-card";
+import { PlaceMenu, type PlaceMenuAt } from "./place-menu";
 import { PlacesList } from "./places-list";
 
 // MapLibre needs the browser (WebGL, workers); never render it on the server.
@@ -50,6 +51,8 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
   const [filters, setFilters] = useState<PlaceFilters>(kept?.filters ?? EMPTY_FILTERS);
   const [sort, setSort] = useState<SortKey>(kept?.sort ?? "added");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The open right-click menu on a pin or row, if any. */
+  const [menu, setMenu] = useState<PlaceMenuAt | null>(null);
   const [locate, setLocate] = useState<Locate>(kept?.locate.kind === "on" ? kept.locate : { kind: "off" });
   const [filtersOpen, setFiltersOpen] = useState(kept?.filtersOpen ?? false);
   const [justStamped, setJustStamped] = useState<ReadonlySet<string>>(new Set());
@@ -255,6 +258,7 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
                 else openPlace(id);
               }}
               onOpen={openPlace}
+              onMenu={setMenu}
               onSetStatus={setStatus}
               empty={empty}
             />
@@ -271,6 +275,7 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
           selectedId={selectedId}
           onSelect={setSelectedId}
           onOpen={openPlace}
+          onPinMenu={setMenu}
           onLongPress={({ lat, lng }) => router.push(`/add#pin=${lat.toFixed(6)},${lng.toFixed(6)}`)}
         />
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[max(12px,env(safe-area-inset-top))]">
@@ -294,6 +299,15 @@ export function DiaryView({ source, view }: { source: DiarySource; view: DiaryVi
           </div>
         )}
       </section>
+      <PlaceMenu
+        at={menu}
+        item={menu ? listed.find((l) => l.place.id === menu.id) : undefined}
+        onClose={() => setMenu(null)}
+        onOpen={openPlace}
+        // The map sits beside the list from 900px up, or is the screen itself on a phone's map tab.
+        onShowOnMap={view === "map" || window.matchMedia(WIDE).matches ? setSelectedId : undefined}
+        onSetStatus={setStatus}
+      />
     </div>
   );
 }

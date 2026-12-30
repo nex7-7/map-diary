@@ -38,15 +38,17 @@ interface Props {
   onOpen: (id: string) => void;
   /** A long press (or right-click) on the map, to drop a pin there. */
   onLongPress?: (at: LngLat) => void;
+  /** A right-click (or long press) on a pin: the place menu, at the pointer in viewport pixels. */
+  onPinMenu?: (at: { id: string; x: number; y: number }) => void;
 }
 
-export function PlacesMap({ city, listed, here, selectedId, onSelect, onOpen, onLongPress }: Props) {
+export function PlacesMap({ city, listed, here, selectedId, onSelect, onOpen, onLongPress, onPinMenu }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const [state, setState] = useState<LoadState>({ kind: "loading", loaded: 0, total: undefined });
   const [attempt, setAttempt] = useState(0);
-  const latest = useRef({ listed, here, selectedId, onSelect, onOpen, onLongPress });
-  latest.current = { listed, here, selectedId, onSelect, onOpen, onLongPress };
+  const latest = useRef({ listed, here, selectedId, onSelect, onOpen, onLongPress, onPinMenu });
+  latest.current = { listed, here, selectedId, onSelect, onOpen, onLongPress, onPinMenu };
 
   useEffect(() => {
     const abort = new AbortController();
@@ -98,7 +100,12 @@ export function PlacesMap({ city, listed, here, selectedId, onSelect, onOpen, on
         map.on("click", (e) => {
           if (map?.queryRenderedFeatures(e.point, { layers: [PIN_LAYER] }).length === 0) latest.current.onSelect(null);
         });
-        addLongPress(map, (at) => latest.current.onLongPress?.(at));
+        addLongPress(map, (at, point, client) => {
+          // On a pin: its menu. Anywhere else: drop a new pin there, as before.
+          const pin = map?.queryRenderedFeatures([point.x, point.y], { layers: [PIN_LAYER] })[0]?.properties as PinProps | undefined;
+          if (pin && latest.current.onPinMenu) latest.current.onPinMenu({ id: pin.id, ...client });
+          else latest.current.onLongPress?.(at);
+        });
         map.on("mouseenter", PIN_LAYER, () => map && (map.getCanvas().style.cursor = "pointer"));
         map.on("mouseleave", PIN_LAYER, () => map && (map.getCanvas().style.cursor = ""));
         mapRef.current = map;
@@ -176,13 +183,15 @@ export function PlacesMap({ city, listed, here, selectedId, onSelect, onOpen, on
  * Long press on touch screens; right-click (contextmenu) elsewhere. Android
  * Chrome fires both for one press, so a press reports once.
  */
-function addLongPress(map: MapLibre, fire: (at: LngLat) => void): void {
+type Press = (at: LngLat, point: { x: number; y: number }, client: { x: number; y: number }) => void;
+
+function addLongPress(map: MapLibre, fire: Press): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastFired = 0;
-  const report = ({ lng, lat }: { lng: number; lat: number }) => {
+  const report: Press = ({ lng, lat }, point, client) => {
     if (Date.now() - lastFired < 1000) return;
     lastFired = Date.now();
-    fire({ lng, lat });
+    fire({ lng, lat }, point, client);
   };
   const cancel = () => clearTimeout(timer);
 
@@ -190,14 +199,17 @@ function addLongPress(map: MapLibre, fire: (at: LngLat) => void): void {
     cancel();
     if (e.originalEvent.touches.length !== 1) return;
     const at = e.lngLat;
-    timer = setTimeout(() => report(at), LONG_PRESS_MS);
+    const point = { x: e.point.x, y: e.point.y };
+    const touch = e.originalEvent.touches[0];
+    const client = { x: touch?.clientX ?? 0, y: touch?.clientY ?? 0 };
+    timer = setTimeout(() => report(at, point, client), LONG_PRESS_MS);
   });
   map.on("touchend", cancel);
   map.on("touchcancel", cancel);
   map.on("movestart", cancel);
   map.on("contextmenu", (e: MapMouseEvent) => {
     e.preventDefault();
-    report(e.lngLat);
+    report(e.lngLat, { x: e.point.x, y: e.point.y }, { x: e.originalEvent.clientX, y: e.originalEvent.clientY });
   });
 }
 
