@@ -21,6 +21,8 @@ import type { DiaryItem, DiaryStorage } from "./storage";
 
 /** The API takes at most this many envelopes or deletions per call. */
 const PUSH_BATCH = 100;
+/** The most link hashes the Worker checks in one call. */
+const LINK_CHECK_BATCH = 50;
 
 /** Opinions go to Personal and groups; the master key keeps the catalogue and profiles only. */
 const OPINION_TYPES: ReadonlySet<EnvelopeType> = new Set<EnvelopeType>(["status", "tag_def", "tag", "comment"]);
@@ -122,6 +124,18 @@ interface Refused {
 
 type Listener = () => void;
 type RejectionListener = (rejected: readonly RejectedWrite[]) => void;
+
+/** A catalogue place the admin merged into another: it stays, so notes left on it still count. */
+function isMerged(payload: JsonValue): boolean {
+  return typeof payload === "object" && payload !== null && !Array.isArray(payload) && "mergedInto" in payload;
+}
+
+/** A place's name, for telling a copy from another place that shares a link. */
+function nameOf(payload: JsonValue): string | undefined {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return undefined;
+  const name = payload.name;
+  return typeof name === "string" ? name.trim().toLowerCase() : undefined;
+}
 
 function itemFrom(envelope: Envelope, payload: JsonValue, viaClaude = false): DiaryItem {
   return {
@@ -564,6 +578,7 @@ export class Diary {
       if (!this.offMasterChecked) {
         // Once a session, after a full pull, so every device's copy of the account's items is in.
         await this.tidyOpinionBoards();
+        await this.dropRefusedCopies();
         this.offMasterChecked = true;
       }
       if (this.stale.length > 0) this.ringStale = true;
@@ -623,6 +638,7 @@ export class Diary {
       const result = await this.api.pushEnvelopes(batch, this.signer, await this.linkHashes(batch));
       if (result.accepted.length > 0) this.ownerWrapsDue = true;
       const deletedOnServer: string[] = [];
+      const duplicates: string[] = [];
       const refused: RejectedWrite[] = [];
       for (const r of result.rejected) {
         // Ids only; never the content.
@@ -635,12 +651,73 @@ export class Diary {
         const type = batch.find((e) => e.id === r.id)?.type ?? null;
         refused.push(r.placeId === undefined ? { id: r.id, type, reason: r.reason } : { id: r.id, type, reason: r.reason, placeId: r.placeId });
         if (r.reason === "deleted" && r.id !== null) deletedOnServer.push(r.id);
+        if (r.reason === "duplicate_place" && r.id !== null && type === "place") duplicates.push(r.id);
       }
       // A rejected envelope will not succeed by retrying, so it leaves the queue too.
       await this.storage.settleOutbox(batch.map((e) => ({ id: e.id, updatedAt: e.updatedAt })));
       if (deletedOnServer.length > 0) await this.storage.applyPull({ items: [], deleted: deletedOnServer });
+      if (duplicates.length > 0) await this.dropCopies(duplicates);
       if (refused.length > 0) for (const l of this.rejectionListeners) l(refused);
     }
+  }
+
+  /**
+   * Drops this device's copies of catalogue places the Worker refused as duplicates: the
+   * catalogue has each under another id, so the copy would only ever show here, as a second pin.
+   * A copy with notes on it stays, so nothing the person wrote is lost.
+   */
+  private async dropCopies(ids: readonly string[]): Promise<void> {
+    const items = await this.storage.listItems();
+    const noted = new Set(items.flatMap((i) => (i.placeId === null ? [] : [i.placeId])));
+    const drop = ids.filter((id) => !noted.has(id));
+    if (drop.length === 0) return;
+    await this.storage.applyPull({ items: [], deleted: drop });
+    this.emit();
+  }
+
+  /**
+   * Finds copies of catalogue places that the Worker refused before this device dropped them
+   * (as `dropCopies` does at once now): this account's places on the master board that share a
+   * source link with another place here, that nothing is waiting to send, and whose link the
+   * catalogue has under another id. Once a session, after a full pull.
+   */
+  private async dropRefusedCopies(): Promise<void> {
+    const key = linkHashKeyOf(this.device);
+    const master = masterBoardOf(this.device);
+    if (!key || !master || !this.options.placeLinks) return;
+    const places = (await this.storage.listItems()).filter((i) => i.type === "place" && i.boardIds.includes(master.id));
+    const linksOf = new Map(places.map((p) => [p.id, [...new Set(this.options.placeLinks!(p.payload).filter((l) => l.length > 0))]]));
+    const holders = new Map<string, number>();
+    for (const links of linksOf.values()) for (const l of links) holders.set(l, (holders.get(l) ?? 0) + 1);
+    const queued = new Set((await this.storage.listOutbox()).map((e) => e.id));
+    const suspects = places.filter(
+      (p) =>
+        p.authorId === this.device.accountId &&
+        !queued.has(p.id) &&
+        !isMerged(p.payload) &&
+        linksOf.get(p.id)!.some((l) => (holders.get(l) ?? 0) > 1),
+    );
+    if (suspects.length === 0) return;
+    const hashOf = new Map<string, string>();
+    for (const p of suspects) for (const l of linksOf.get(p.id)!) hashOf.set(l, toBase64(linkHash(key, l)));
+    const owner = new Map<string, string>();
+    const hashes = [...new Set(hashOf.values())];
+    for (let i = 0; i < hashes.length; i += LINK_CHECK_BATCH) {
+      const { matches } = await this.api.checkPlaceLinks(hashes.slice(i, i + LINK_CHECK_BATCH), this.signer);
+      for (const m of matches) owner.set(m.hash, m.placeId);
+    }
+    // A copy only when the catalogue has every one of its links under one other place here, with
+    // the same name: at worst a second, identical copy with nothing on it, which is safe to drop.
+    const byId = new Map(places.map((p) => [p.id, p]));
+    const refused = suspects.filter((p) => {
+      const owners = new Set(linksOf.get(p.id)!.map((l) => owner.get(hashOf.get(l)!)));
+      if (owners.size !== 1) return false;
+      const [other] = [...owners];
+      if (other === undefined || other === p.id) return false;
+      const kept = byId.get(other);
+      return kept !== undefined && nameOf(kept.payload) !== undefined && nameOf(kept.payload) === nameOf(p.payload);
+    });
+    if (refused.length > 0) await this.dropCopies(refused.map((p) => p.id));
   }
 
   /** Keyed hashes of each catalogue place's source links, so the Worker can block duplicates. */
