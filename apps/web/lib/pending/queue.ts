@@ -56,6 +56,11 @@ export class PendingQueue {
   private polling: Promise<void> | null = null;
   /** Jobs this device found gone from the server, and when it first did. */
   private readonly gone = new Map<string, number>();
+  /**
+   * What the person (or a pass) is doing to each item right now. Writing a chain's outlets takes
+   * a while, and the card stays up until it is done, so a second tap on it must not add them all again.
+   */
+  private readonly working = new Map<string, Promise<string | undefined>>();
 
   constructor(
     private readonly store: PendingStore,
@@ -75,6 +80,27 @@ export class PendingQueue {
 
   private emit(): void {
     for (const l of this.listeners) l();
+  }
+
+  /** Whether an action on the item is still running, for the Inbox to show the card as busy. */
+  isWorking(id: string): boolean {
+    return this.working.has(id);
+  }
+
+  /**
+   * Runs one action on an item at a time. A call while one runs gets that action's answer and
+   * does nothing itself: it was another tap on the same card.
+   */
+  private exclusive(id: string, action: () => Promise<string | undefined>): Promise<string | undefined> {
+    const running = this.working.get(id);
+    if (running) return running;
+    const next = action().finally(() => {
+      this.working.delete(id);
+      this.emit();
+    });
+    this.working.set(id, next);
+    this.emit();
+    return next;
   }
 
   async list(): Promise<PendingItem[]> {
@@ -190,7 +216,11 @@ export class PendingQueue {
   }
 
   /** The person says the item is this place already in the diary: their notes go onto it, with no lookup. */
-  async useKnown(id: string, placeId: string): Promise<string> {
+  useKnown(id: string, placeId: string): Promise<string> {
+    return this.exclusive(id, () => this.useKnownNow(id, placeId)).then(placed);
+  }
+
+  private async useKnownNow(id: string, placeId: string): Promise<string> {
     const item = await this.store.get(id);
     if (!item || item.draft.refreshPlaceId || item.state.kind === "added") throw new EntryError("That was already sorted out. Reload the Inbox.");
     const exists = (await this.diary.listItems()).some((i) => i.id === placeId && (i.type === "place" || i.type === "private_place"));
@@ -301,7 +331,11 @@ export class PendingQueue {
    * other outlets) and writes it to the diary. Returns the place id, or nothing when the
    * match may be another branch of a place on the map and the person is asked first.
    */
-  async choose(id: string, index: number): Promise<string | undefined> {
+  choose(id: string, index: number): Promise<string | undefined> {
+    return this.exclusive(id, () => this.chooseNow(id, index));
+  }
+
+  private async chooseNow(id: string, index: number): Promise<string | undefined> {
     const item = await this.store.get(id);
     if (!item || item.state.kind !== "choose") throw new EntryError("That was already sorted out. Reload the Inbox.");
     const candidate = choicesOf(item.state)[index];
@@ -315,7 +349,11 @@ export class PendingQueue {
    * the status, tags and note, and the status names it as the outlet visited. On a Want to one
    * the match carries them and the note is about every outlet.
    */
-  async addAll(id: string, visited = 0): Promise<string> {
+  addAll(id: string, visited = 0): Promise<string> {
+    return this.exclusive(id, () => this.addAllNow(id, visited)).then(placed);
+  }
+
+  private async addAllNow(id: string, visited: number): Promise<string> {
     const item = await this.store.get(id);
     if (!item || item.state.kind !== "choose" || !item.state.chain) throw new EntryError("That was already sorted out. Reload the Inbox.");
     const { chain } = item.state;
@@ -385,7 +423,11 @@ export class PendingQueue {
    * Answers whether the match is another branch of the place on the map with its name: if so
    * it joins that chain, so both show as one place with a row per location.
    */
-  async answerBranch(id: string, isBranch: boolean): Promise<string> {
+  answerBranch(id: string, isBranch: boolean): Promise<string> {
+    return this.exclusive(id, () => this.answerBranchNow(id, isBranch)).then(placed);
+  }
+
+  private async answerBranchNow(id: string, isBranch: boolean): Promise<string> {
     const item = await this.store.get(id);
     if (!item || item.state.kind !== "branch") throw new EntryError("That was already sorted out. Reload the Inbox.");
     const { candidate, chain } = item.state;
@@ -459,7 +501,11 @@ export class PendingQueue {
    * resolver's match, with the item's status, tags, note and boards. For a lookup of an
    * existing place they become its facts.
    */
-  async fillIn(id: string, facts: PlacePayload): Promise<string> {
+  fillIn(id: string, facts: PlacePayload): Promise<string> {
+    return this.exclusive(id, () => this.fillInNow(id, facts)).then(placed);
+  }
+
+  private async fillInNow(id: string, facts: PlacePayload): Promise<string> {
     const item = await this.store.get(id);
     if (!item) throw new EntryError("That was already sorted out. Reload the Inbox.");
     const open = jobOf(item.state);
@@ -705,6 +751,12 @@ export async function writeOutlet(w: DiaryWriter, draft: PendingDraft, c: Resolv
 function withoutLink(draft: PendingDraft): PendingDraft {
   const { link: _link, expandedUrl: _expanded, ...rest } = draft;
   return rest;
+}
+
+/** The place an action wrote to. A repeat tap that joined a "branch?" question has none. */
+function placed(placeId: string | undefined): string {
+  if (placeId === undefined) throw new EntryError("That was already sorted out. Reload the Inbox.");
+  return placeId;
 }
 
 /** The item's draft, with when it was added. */

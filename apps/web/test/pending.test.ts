@@ -441,6 +441,20 @@ describe("PendingQueue", () => {
       expect(statusOf(diary)).toMatchObject({ status: "visited", outlets: [placeId] });
     });
 
+    it("adds a chain once when the person taps again while it is still being added", async () => {
+      const { api, diary, queue } = setup();
+      const item = await queue.add(link, draft({ link, status: "visited", comment: "Great cocktails" }));
+      api.answer([lowerParel], chain);
+      await queue.poll();
+      // Repeat taps on the Inbox card before the first one finishes, on the same or another outlet.
+      const ids = await Promise.all([queue.addAll(item.id, 0), queue.addAll(item.id, 1), queue.addAll(item.id, 0), queue.choose(item.id, 2)]);
+
+      expect(new Set(ids).size).toBe(1);
+      expect(places(diary)).toHaveLength(3);
+      expect(diary.snapshot().places[0]!.opinions.filter((o) => o.kind === "comment")).toHaveLength(1);
+      expect((await queue.list())[0]!.state).toMatchObject({ kind: "added" });
+    });
+
     it("puts the stamp and note on the outlet picked, and the link on the one it was for", async () => {
       const { api, diary, queue } = setup();
       const item = await queue.add(link, draft({ link, status: "visited", comment: "Went with Ria" }));

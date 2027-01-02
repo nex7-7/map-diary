@@ -186,11 +186,44 @@ describe("the master board and the place catalogue", () => {
     expect(d.skipped).toEqual([{ id: copy.id, reason: "duplicate_place" }]);
     // The screens hear about it, with the place that already has the link.
     expect(refused).toEqual([{ id: copy.id, type: "place", reason: "duplicate_place", placeId: cafeId }]);
+    // The refused copy leaves this device too, so it does not show as a second pin.
+    expect(await d.getItem(copy.id)).toBeUndefined();
 
     // The server sees only the hash: nothing in D1 holds the link itself.
     const { results } = await env.DB.prepare("SELECT link_hash, place_id FROM place_link_hashes").all<{ link_hash: ArrayBuffer; place_id: string }>();
     const expected = toBase64(linkHash(linkHashKeyOf(admin)!, "https://maps.google.com/?cid=111"));
     expect(results.map((r) => [toBase64(new Uint8Array(r.link_hash)), r.place_id])).toEqual([[expected, cafeId]]);
+  });
+
+  it("drops copies the Worker refused earlier, once a session, but keeps one with notes on it", async () => {
+    // Copies a device kept before it dropped refused ones: on this device only, nothing queued.
+    const master = masterBoardOf(friend)!;
+    const ghost = (id: string, name = "Kyani & Co") => ({
+      id,
+      type: "place" as const,
+      authorId: friend.accountId,
+      deviceId: friend.deviceId,
+      placeId: null,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      boardIds: [master.id],
+      payload: place(name, "https://maps.google.com/?cid=111"),
+    });
+    const bare = ghost(randomId());
+    const noted = ghost(randomId());
+    // Another place that only shares a link is not a copy.
+    const other = ghost(randomId(), "Kyani Bakery");
+    const note = { ...ghost(randomId()), type: "comment" as const, placeId: noted.id, boardIds: [friend.personalBoardId], payload: { text: "Bun maska" } };
+    await friendStorage.applyPull({ items: [bare, noted, note, other], deleted: [] });
+
+    const d = diaryOf(friend, friendStorage);
+    await d.sync();
+    expect(await d.getItem(bare.id)).toBeUndefined();
+    expect(await d.getItem(noted.id)).toBeDefined();
+    expect(await d.getItem(other.id)).toBeDefined();
+    // The catalogue's own place stays.
+    expect(await d.getItem(cafeId)).toBeDefined();
+    await friendStorage.applyPull({ items: [], deleted: [noted.id, note.id, other.id] });
   });
 
   it("locks a member's place facts once corrected or shared and keeps dropped pins off the master board", async () => {

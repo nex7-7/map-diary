@@ -41,6 +41,13 @@
   box-shadow: 0 4px 0 rgb(32 31 27 / 0.14);
 }
 
+/* A tap on the card is being saved: it fades and takes no more taps. */
+.busy {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
 .flap {
   position: absolute;
   left: 0;

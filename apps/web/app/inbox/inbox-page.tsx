@@ -177,9 +177,10 @@ function Section({ title, action, children }: { title: string; action?: ReactNod
 }
 
 /** An envelope: the flap folded down over the top, and a postage stamp in the corner. */
-function Letter({ postage, style, children }: { postage?: ReactNode; style?: CSSProperties; children: ReactNode }) {
+function Letter({ postage, style, busy = false, children }: { postage?: ReactNode; style?: CSSProperties; busy?: boolean; children: ReactNode }) {
+  // While a tap on the card is being saved (a chain's outlets take a while), it takes no more taps.
   return (
-    <div className={`rise ${b.letter}`} style={style}>
+    <div className={`rise ${b.letter} ${busy ? b.busy : ""}`} style={style} aria-busy={busy || undefined} inert={busy || undefined}>
       <svg className={b.flap} viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden>
         <path d="M0 0L50 20L100 0" fill="none" stroke="var(--rule-ink)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
       </svg>
@@ -272,7 +273,7 @@ function useCommonMore(item: PendingItem, queue: PendingQueue, run: (a: () => Pr
 function WaitingLetter({ item: i, queue, run, style, known }: LetterProps & { known: ReactNode }) {
   const { pin, remove } = useCommonMore(i, queue, run);
   return (
-    <Letter style={style} postage={<span className="seal size-[26px] border-[1.5px] shadow-none" />}>
+    <Letter style={style} busy={queue.isWorking(i.id)} postage={<span className="seal size-[26px] border-[1.5px] shadow-none" />}>
       <div className="flex items-center gap-3 pr-12">
         {i.draft.category ? (
           <Glyph category={i.draft.category} />
@@ -303,7 +304,7 @@ function FailedLetter({ item: i, queue, run, style, known }: LetterProps & { kno
   const [correcting, setCorrecting] = useState(false);
   const { pin, remove } = useCommonMore(i, queue, run);
   return (
-    <Letter style={style} postage={<span className="worn text-[18px] text-seal">?</span>}>
+    <Letter style={style} busy={queue.isWorking(i.id)} postage={<span className="worn text-[18px] text-seal">?</span>}>
       <div className="pr-12">
         <ItemHead item={i} />
       </div>
@@ -335,7 +336,7 @@ function ChooseLetter({ item, queue, run, style }: LetterProps) {
   const n = item.state.candidates.length;
   const refresh = item.draft.refreshPlaceId !== undefined;
   return (
-    <Letter style={style}>
+    <Letter style={style} busy={queue.isWorking(item.id)}>
       <div className="flex flex-col gap-0.5">
         <span className="text-[12.5px] text-ink-3">{refresh ? "New details for" : "You typed"}</span>
         <span className="font-serif text-[21px] [overflow-wrap:anywhere]">“{item.draft.label || item.query}”</span>
@@ -387,7 +388,7 @@ function ChainLetter({ item, queue, run, style }: LetterProps) {
   const first = choices[0];
   const kind = first ? [categoryStyle(first.category).label, first.cuisine].filter(Boolean).join(" · ") : "";
   return (
-    <Letter style={style} postage={<span className="worn text-[11px] text-seal">×{count}</span>}>
+    <Letter style={style} busy={queue.isWorking(item.id)} postage={<span className="worn text-[11px] text-seal">×{count}</span>}>
       <div className="flex flex-col gap-1 pr-12">
         <span className="font-serif text-[21px]">{chain.name}</span>
         <span className="text-[12.5px] text-ink-3">{[kind, `${count} outlets`].filter(Boolean).join(" · ")}</span>
@@ -423,7 +424,7 @@ function BranchLetter({ item, queue, run, style }: LetterProps) {
   if (item.state.kind !== "branch") return null;
   const { candidate, chain, area } = item.state;
   return (
-    <Letter style={style}>
+    <Letter style={style} busy={queue.isWorking(item.id)}>
       <span className="font-serif text-[21px]">{candidate.name}</span>
       <Slip kicker="Another branch?">
         <p className="m-0">
